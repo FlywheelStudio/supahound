@@ -16,11 +16,11 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.8.5",
+    "@cloudflare/vitest-plugin": "^1.10.3",
     "@types/pg": "^8.23.1",
-    "ai": "^7.0.177",
+    "ai": "^7.1.0",
     "typescript": "~5.9.3",
-    "vitest": "^5.1.1",
-    "wrangler": "^4.165.0"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.0"
   }
 }
