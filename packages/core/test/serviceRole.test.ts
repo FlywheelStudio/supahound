@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { detectServiceRoleMisuse, serviceRoleActor, ServiceRoleNetworks } from "../src/detectors/serviceRole.js";
-import { classifyCaller, classifyNetwork, networkName } from "../src/network/classify.js";
+import { classifyCaller, classifyNetwork, networkMemoryKey, networkName } from "../src/network/classify.js";
 import { projectScope } from "../src/tenancy/scope.js";
 import { CHROME_UA, event, serviceEvent } from "./helpers.js";
 
@@ -53,6 +53,15 @@ describe("classifyNetwork", () => {
   it("knows Amazon's EU registrant when the ASN is missing", () => {
     expect(classifyNetwork(null, "A100 ROW GmbH")).toBe("hosting");
     expect(classifyNetwork(null, "Amazon Data Services UK")).toBe("hosting");
+  });
+
+  // Amazon's CloudFront edge ranges carry a name such as "CloudFront DUB6", which names neither
+  // Amazon nor AWS. An edge function's outbound call can leave through one, so it fell through
+  // to "other" and raised non_hosting_network.
+  it("knows Amazon CloudFront edge networks when the ASN is missing", () => {
+    expect(classifyNetwork(null, "CloudFront DUB6")).toBe("hosting");
+    expect(classifyNetwork(null, "Amazon CloudFront")).toBe("hosting");
+    expect(networkMemoryKey("CloudFront DUB6")).toBe("amazon");
   });
 
   // #184: application platforms run customers' servers; without an ASN only the name decides.
@@ -108,6 +117,15 @@ describe("detectServiceRoleMisuse", () => {
       jwtRole: null, apiKeyRole: null, apiKeyKind: "secret", authorizationKind: "secret",
       userAgent: "Deno/2.1.4 (variant; SupabaseEdgeRuntime/1.79.1)", clientInfo: null,
       asn: null, asOrganization: "A100 ROW GmbH",
+    });
+    expect(detectServiceRoleMisuse([event], ctx())).toEqual([]);
+  });
+
+  it("raises nothing for an edge function whose call leaves through a CloudFront edge network", () => {
+    const event = serviceEvent({
+      jwtRole: null, apiKeyRole: null, apiKeyKind: "secret", authorizationKind: "secret",
+      userAgent: "Deno/2.1.4 (variant; SupabaseEdgeRuntime/1.79.1)", clientInfo: null,
+      asn: null, asOrganization: "CloudFront DUB6",
     });
     expect(detectServiceRoleMisuse([event], ctx())).toEqual([]);
   });
@@ -235,7 +253,7 @@ describe("detectServiceRoleMisuse", () => {
       const c = ctx();
       detectServiceRoleMisuse([server("Amazon.com, Inc.")], c);
       expect(c.networks.knownNames(c.scope)).toEqual(["amazon"]);
-      for (const region of ["Amazon Data Services UK", "A100 ROW GmbH", "A100 ROW Inc", "Amazon Data Services India"]) {
+      for (const region of ["Amazon Data Services UK", "A100 ROW GmbH", "A100 ROW Inc", "Amazon Data Services India", "CloudFront DUB6"]) {
         expect(detectServiceRoleMisuse([server(region)], c), region).toEqual([]);
       }
       expect(c.networks.knownNames(c.scope)).toEqual(["amazon"]);

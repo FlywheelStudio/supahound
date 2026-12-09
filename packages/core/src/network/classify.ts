@@ -28,9 +28,11 @@ export const HOSTING_ASNS: ReadonlyMap<number, string> = new Map([
 // Each provider is one memory key: one provider registers its ranges under many names (Amazon:
 // "Amazon.com, Inc.", "Amazon Data Services UK", "A100 ROW GmbH", ...), and each region shows up
 // hours apart. "A100 ROW" is the registrant of Amazon's EU address ranges; its name names no
-// provider. The application platforms run customers' servers and edge functions.
+// provider. Amazon's CloudFront edge ranges carry names such as "CloudFront DUB6", which name
+// neither Amazon nor AWS; an edge function's outbound call can leave through one. The
+// application platforms run customers' servers and edge functions.
 const PROVIDERS: readonly (readonly [key: string, pattern: RegExp])[] = [
-  ["amazon", /\b(amazon|aws|a100 row)/i],
+  ["amazon", /\b(amazon|aws|a100 row|cloudfront)/i],
   ["google", /\bgoogle/i],
   ["microsoft", /\b(microsoft|azure)/i],
   ["digitalocean", /\bdigitalocean/i],

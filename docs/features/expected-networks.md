@@ -10,7 +10,9 @@ project has not used before. Edge logs carry the network's org name but, in prac
 feature makes the detector work from the name:
 
 - **Platform names are hosting networks.** Railway, Render, Fly.io, Vercel, Heroku, Netlify and
-  Supabase join the cloud providers and Amazon's EU registrant ("A100 ROW", #182).
+  Supabase join the cloud providers, Amazon's EU registrant ("A100 ROW", #182) and Amazon's
+  CloudFront edge networks ("CloudFront DUB6" and the like, #197). An edge function's outbound
+  call can leave through a CloudFront range, and that name names neither Amazon nor AWS.
 - **One incident per network.** Without an ASN, the actor is `service_role:net:<fingerprint>` of
   the normalized name, so a cloud server and a home connection never share an incident.
 - **No repeat emails.** A new incident does not email when the same project, actor and signal set
