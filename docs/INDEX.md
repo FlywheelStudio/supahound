@@ -29,6 +29,7 @@
 | [wip/web-app.md](wip/web-app.md) | Web app: magic-link auth, onboarding, dashboard, setup steps |
 | [wip/tenant-isolation.md](wip/tenant-isolation.md) | Multi-tenant storage, RLS, token vault, poller |
 | [wip/incident-explainer.md](wip/incident-explainer.md) | Incident engine and ZDR-only LLM explainer |
+| [wip/continuous-detection-validation.md](wip/continuous-detection-validation.md) | CDV (planning): authorized scheduled probes prove detectors fire; curated catalog; isolated test schema; decision 051 |
 | [decisions/001-typescript-node-worker.md](decisions/001-typescript-node-worker.md) | TypeScript on Node.js 22+, no framework |
 | [decisions/002-ownership-from-rls-policies.md](decisions/002-ownership-from-rls-policies.md) | Ownership from RLS policies, per command, not column names |
 | [decisions/003-service-role-network-memory.md](decisions/003-service-role-network-memory.md) | Service-role networks learned on the first poll |
@@ -78,3 +79,4 @@
 | [decisions/047-workers-log-retention.md](decisions/047-workers-log-retention.md) | The web and poller Workers' own events go to a private R2 bucket for 90 days through a tail Worker (`apps/log-sink`) that keeps only `opsLog` events; one typed logger, guard test, log inventory in ARCHITECTURE (#144) |
 | [decisions/048-enterprise-history.md](decisions/048-enterprise-history.md) | Enterprise history: an operator-set workspace flag (`billing_accounts.enterprise_at`) or a staff exemption gives a year of incidents, findings and security events; pages and the data job read the window from the plan; nothing deleted while paying; a downgrade hides at once (amends 035, 037, 044; #170) |
 | [decisions/050-expected-callers.md](decisions/050-expected-callers.md) | Service-role alerts without an ASN: platform names are hosting, the actor keys on the network name, a repeat within 7 days of a sent email does not email again, Owners and Admins mark expected networks (#184) |
+| [decisions/051-continuous-detection-validation.md](decisions/051-continuous-detection-validation.md) | Continuous Detection Validation: scheduled authorized probes prove a customer's own detectors fire; a curated catalog, not an agent; rides the 016 authorization backbone; rejects the ARTEX + abliterated-model stack |
