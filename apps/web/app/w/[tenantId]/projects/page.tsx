@@ -11,6 +11,7 @@ import { withPool } from "../../../../lib/db";
 import { mode, paidTenant, toBillingIfUnpaid } from "../../../../lib/billing";
 import { canRemoveProject } from "../../../../lib/people";
 import { oauthClient, vault } from "../../../../lib/oauth";
+import { messageFor } from "../../../../lib/security";
 import { requireUser } from "../../../../lib/supabase";
 import { keepProjectAction, removeProjectAction, watchProjectsAction } from "./actions";
 import { Notice, Shell } from "../../../../components/Shell";
@@ -121,8 +122,8 @@ export default async function Projects({
       ? { tone: "ok", text: "Removal scheduled. The project's dates are below; you can keep it until it is deleted." }
       : query.kept
         ? { tone: "ok", text: "Project kept. Its removal is canceled." }
-        : query.error && ERRORS[query.error]
-          ? { tone: "error", text: ERRORS[query.error]! }
+        : messageFor(ERRORS, query.error)
+          ? { tone: "error", text: messageFor(ERRORS, query.error)! }
           : undefined;
 
   return (

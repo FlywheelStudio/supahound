@@ -214,8 +214,9 @@ describe.skipIf(pgInfo === null)("incident retention (decision 037)", () => {
   it("deletes expired OAuth states and keeps live ones", async () => {
     const hash = (c: string) => c.repeat(64);
     await withTenant(db.app, a.tenant, async (tx) => {
-      await repo.createOAuthState(tx, { userId: a.owner, stateHash: hash("a"), codeVerifier: "v".repeat(64), expiresAt: ago(0, 1000) });
-      await repo.createOAuthState(tx, { userId: a.owner, stateHash: hash("b"), codeVerifier: "v".repeat(64), expiresAt: later(NOW, 1) });
+      // The live one first: creating a state clears expired ones.
+      await repo.createOAuthState(tx, { userId: a.owner, stateHash: hash("b"), browserHash: hash("d"), codeVerifier: "v".repeat(64), expiresAt: later(NOW, 1), now: NOW });
+      await repo.createOAuthState(tx, { userId: a.owner, stateHash: hash("a"), browserHash: hash("d"), codeVerifier: "v".repeat(64), expiresAt: ago(0, 1000), now: NOW });
     });
     await withTenant(db.app, a.tenant, (tx) => applyRetention(tx, NOW, { deleteHistory: true, historyDays: 30 }));
     const left = await db.admin.query<{ state_hash: string }>("SELECT state_hash FROM supahound.oauth_states WHERE tenant_id = $1", [a.tenant]);

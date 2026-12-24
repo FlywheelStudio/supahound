@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { adminQuery, pollAttack, sha256Hex } from "../support/seed";
-import { WORKSPACE_URL, createPaidWorkspace, requestMagicLink, signIn, tenantFromUrl, uniqueEmail } from "../support/session";
+import { WORKSPACE_URL, createPaidWorkspace, openSignInLink, requestMagicLink, signIn, tenantFromUrl, uniqueEmail } from "../support/session";
 
 // User acceptance scenarios for the web app (docs/testing.md, UAT-W*). Each runs the real
 // Worker, real Postgres with forced RLS, and Supabase Auth's token checks against a fake server.
@@ -19,8 +19,25 @@ test.describe("UAT: from email to a watched workspace", () => {
     const link = await signIn(page, uniqueEmail("w2"));
     await expect(page).toHaveURL(/\/onboarding$/);
     await context.clearCookies();
-    await page.goto(`/auth/confirm?token_hash=${link.tokenHash}&type=${link.type}`);
+    await openSignInLink(page, link);
     await expect(page).toHaveURL(/\/login\?error=link$/);
+  });
+
+  test("opening a sign-in link signs nobody in until Continue, and says when this browser did not ask", async ({ page, context }) => {
+    const link = await requestMagicLink(page, uniqueEmail("w2b"));
+    const url = `/auth/confirm?token_hash=${link.tokenHash}&type=${link.type}`;
+    await page.goto(url);
+    await expect(page.getByText("not requested in this browser")).toHaveCount(0);
+    expect((await context.cookies()).filter((c) => c.name.startsWith("sb-") && !c.name.includes("verifier"))).toEqual([]);
+    await context.clearCookies();
+    await page.goto(`${url}&next=/login%3Ferror%3Dlink`);
+    await expect(page.getByText("not requested in this browser")).toBeVisible();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveURL(/\/onboarding$/);
+    // Decision 051: the session cookies are out of reach of scripts and cross-site posts.
+    const session = (await context.cookies()).filter((c) => c.name.startsWith("sb-"));
+    expect(session.length).toBeGreaterThan(0);
+    for (const c of session) expect([c.name, c.httpOnly, c.sameSite, c.path]).toEqual([c.name, true, "Lax", "/"]);
   });
 
   test("UAT-W3 a signed-in user who opens /login goes straight to the app", async ({ page }) => {
@@ -81,6 +98,14 @@ test.describe("UAT: from email to a watched workspace", () => {
     expect(rows[0]!.ttl).toBeLessThanOrEqual(600);
     const plain = await adminQuery("SELECT 1 FROM supahound.oauth_states WHERE state_hash = $1", [state]);
     expect(plain).toHaveLength(0);
+
+    // The flow is also bound to this browser: without its cookie the callback stores nothing.
+    const held = (await page.context().cookies(process.env.E2E_APP_URL)).find((c) => c.name === "supahound_connect");
+    expect(held).toMatchObject({ httpOnly: true, sameSite: "Lax" });
+    await page.context().clearCookies({ name: "supahound_connect" });
+    await page.goto(`/api/supabase/callback?code=abc&state=${encodeURIComponent(state)}`);
+    await expect(page).toHaveURL(new RegExp(`/w/${tenant}\\?error=connect$`));
+    expect(await adminQuery("SELECT 1 FROM supahound.oauth_states WHERE state_hash = $1", [sha256Hex(state)])).toHaveLength(1);
   });
 
   test("UAT-W6 a callback with a forged state does not connect anything", async ({ page }) => {

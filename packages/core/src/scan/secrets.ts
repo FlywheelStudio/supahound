@@ -79,7 +79,7 @@ export const SECRET_RULES: SecretRule[] = [
     id: "supabase-service-role-key",
     name: "Supabase service_role key",
     severity: "critical",
-    pattern: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,}/g,
+    pattern: /\beyJ[A-Za-z0-9_-]{8,1024}\.eyJ[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{16,1024}/g,
     // A JWT is a finding only when it is a service_role key. An anon key belongs in client code.
     accept: (token) => {
       const payload = jwtPayload(token);
@@ -372,7 +372,7 @@ class FindingSet {
 
 export interface SkippedUrl {
   url: string;
-  reason: "third-party" | "limit" | "out-of-scope" | "bad-url" | "too-many-redirects";
+  reason: "third-party" | "limit" | "out-of-scope" | "bad-url" | "too-many-redirects" | "private-address";
 }
 
 export interface ScanError {
@@ -389,11 +389,12 @@ export interface SecretsScanResult {
 
 // ---- Client code ------------------------------------------------------------------------------
 
-const SCRIPT_SRC = /<script\b[^>]*?\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))/gi;
-const LINK_TAG = /<link\b[^>]*>/gi;
+// Every repeat is bounded: these run over up to 5 MB of a stranger's page.
+const SCRIPT_SRC = /<script\b[^>]{0,2048}?\bsrc\s{0,16}=\s{0,16}(?:"([^"]{1,2048})"|'([^']{1,2048})'|([^\s"'>]{1,2048}))/gi;
+const LINK_TAG = /<link\b[^>]{0,4096}>/gi;
 const ATTR = (name: string) => new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i");
 // Script paths an app's own code names: absolute or relative `.js` paths, and Next.js chunk paths.
-const SCRIPT_REF = /["'`]((?:\.{1,2}\/|\/)[A-Za-z0-9_\-./~%@]+?\.m?js|static\/chunks\/[A-Za-z0-9_\-./~%@]+?\.js)["'`]/g;
+const SCRIPT_REF = /["'`]((?:\.{1,2}\/|\/)[A-Za-z0-9_\-./~%@]{1,512}?\.m?js|static\/chunks\/[A-Za-z0-9_\-./~%@]{1,512}?\.js)["'`]/g;
 const SOURCE_MAP = /[#@]\s*sourceMappingURL=([^\s'"*]+)\s*(?:\*\/)?\s*$/;
 
 function attr(tag: string, name: string): string | null {

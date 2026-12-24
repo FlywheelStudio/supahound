@@ -84,6 +84,9 @@ jobs:
                 if (c.author && c.author.id) linked.set(c.author.id, { id: c.author.id, login: c.author.login });
                 else unlinked.add((c.commit.author && c.commit.author.name) || 'unknown');
               }
+              // The person who opened the pull request signs too: a commit's author comes from an email
+              // that anyone can write, the pull request's author does not.
+              if (pr.user && pr.user.id) linked.set(pr.user.id, { id: pr.user.id, login: pr.user.login });
               return { linked: [...linked.values()], unlinked: [...unlinked] };
             }
 
@@ -97,7 +100,7 @@ jobs:
             const who = await authors();
             let result = evaluate(file.signedContributors, who);
 
-            // A signing comment records the commenter, once, if they authored a commit here.
+            // A signing comment records the commenter, once, if they opened this PR or authored a commit here.
             if (isComment && context.payload.comment.body.trim() === env.SIGN_PHRASE) {
               const signer = context.payload.comment.user;
               for (let attempt = 0; attempt < 5; attempt++) {
@@ -141,7 +144,7 @@ jobs:
             } else {
               const lines = [
                 MARKER,
-                `Thank you for your contribution. Before we can merge it, each author of a commit in this pull request signs our [Contributor License Agreement](${env.DOCUMENT_URL}). To sign, post a comment with exactly this sentence:`,
+                `Thank you for your contribution. Before we can merge it, the author of this pull request and of each commit in it signs our [Contributor License Agreement](${env.DOCUMENT_URL}). To sign, post a comment with exactly this sentence:`,
                 '',
                 '```',
                 env.SIGN_PHRASE,
@@ -162,7 +165,7 @@ jobs:
             }
 
             if (!isComment) {
-              if (!result.ok) core.setFailed('Not every commit author has signed the CLA.');
+              if (!result.ok) core.setFailed('The pull request author and every commit author must sign the CLA.');
               return;
             }
 

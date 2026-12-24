@@ -68,6 +68,15 @@ export interface ServiceRoleContext {
   expectedNetworks?: ReadonlySet<string>;
 }
 
+// Paths the platform serves without checking the API key: a key sent there proves nothing.
+const KEYLESS_PATH = /^\/(storage\/v1\/(object|render\/image)\/(public|sign)\/|auth\/v1\/(verify|callback|authorize|health|\.well-known)(\/|$))/;
+
+// True when the platform accepted the service key: the call succeeded on a path that checks keys.
+// A null status (the log did not say) counts as accepted.
+export function serviceKeyAccepted(event: Pick<EdgeEvent, "status" | "path">): boolean {
+  return (event.status === null || event.status < 400) && !KEYLESS_PATH.test(event.path);
+}
+
 const SIGNAL_SEVERITY = {
   browser_caller: "critical",
   mobile_app_caller: "critical",
@@ -99,7 +108,7 @@ export function detectServiceRoleMisuse(events: EdgeEvent[], ctx: ServiceRoleCon
   const learnedNames = new Set<string>();
 
   for (const event of events) {
-    if (effectiveRole(event) !== "service_role") continue;
+    if (effectiveRole(event) !== "service_role" || !serviceKeyAccepted(event)) continue;
 
     const caller = classifyCaller(event.userAgent, event.clientInfo);
     const network = classifyNetwork(event.asn, event.asOrganization);
