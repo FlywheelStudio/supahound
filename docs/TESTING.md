@@ -509,5 +509,12 @@ Stripe is the fake in `apps/web/e2e/support/fakeStripe.ts`, reached through the 
 | Failed polls add no checked time (#219) | `hourlyActivity` counts every status | 1 Postgres test fails |
 | Unchecked never reads as zero requests (#219) | `activityView` ignores the gap | 2 web unit tests fail |
 | The phone navigation starts closed (#219) | The phone menu is always open | UAT-W58 fails |
+| One failed poll after days away sends no outage email (#225) | `outageDue` drops the age of the first failure | 3 Postgres tests fail |
+| An outage emails once (#225) | `openOutage` drops `outage_since IS NULL` | 1 Postgres test fails |
+| On and off failures email once in 6 hours (#225) | `outageDue` ignores `notifiedAt` | 1 Postgres test fails |
+| Off silences both outage emails (#225) | `emailsOff` ignored, for either email | 1 Postgres test fails each |
+| "Checking again" waits for fresh logs (#225) | `sendOutageEmails` drops the age check | 1 Postgres test fails |
+| A failed outage email is retried (#225) | `restoreOutage` is not called | 1 Postgres test fails |
+| The recovery email names unread logs (#225) | `uncheckedSpans` returns nothing | 2 Postgres tests fail |
 
 Older mutation checks (RLS, vault, OAuth, ZDR guard, windows) are listed in each WIP doc's build log.

@@ -130,7 +130,7 @@ const MAX_SUMMARY = 600;
 const MAX_IMPACT = 400;
 const MAX_STEP = 200;
 const MAX_STEPS = 5;
-const MAX_NAME = 80;
+export const MAX_NAME = 80;
 
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -153,7 +153,7 @@ export function truncate(s: string, max: number): string {
 }
 
 // No control characters and no line breaks: one line, safe for a subject header.
-function oneLine(s: string): string {
+export function oneLine(s: string): string {
   // eslint-disable-next-line no-control-regex -- removing control characters is the point
   return s.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
 }

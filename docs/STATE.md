@@ -21,6 +21,7 @@ This file tracks only what is in progress and what is done.
 
 | Item | Issue | Shipped | Docs |
 | --- | --- | --- | --- |
+| Email when a project's monitoring stops for 30 minutes and when it recovers | #225 | 2026-12-25, PR into `develop`; not deployed; needs migration `20261227000000_outage_email` first | [features/service-status.md](features/service-status.md), decision 054 |
 | Project dashboard: incidents first, 24-hour activity with unchecked hours marked, phone menu | #219 | 2026-12-25, PR into `develop`; not deployed | [features/project-dashboard.md](features/project-dashboard.md) |
 | Monitoring status: six states with a cause and next step, logs checked through, blind detectors shown; alert emails open the incident | #212 | 2026-12-25, PR into `develop`; not deployed | [features/service-status.md](features/service-status.md) |
 | Service-role alerts without an ASN: platform names, one incident per network, no repeat email within 7 days, expected networks, network memory by provider | #184, #185 | **Live** 2026-11-24: PRs #186 and #187, release #188 (main @ 83a5ecf); production migration `20261124000000_expected_networks` applied | [features/expected-networks.md](features/expected-networks.md), decision 050 |

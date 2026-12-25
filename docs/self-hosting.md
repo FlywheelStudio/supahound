@@ -307,6 +307,8 @@ Customers see their side of it as the project's **monitoring status**
 ([features/service-status.md](features/service-status.md)): "Not monitoring" once no logs were
 checked for 15 minutes, and "No traffic seen" when the newest 60 polls counted no edge-log request. Each poll counts the window's requests with
 the billing count query (one number, audited with the rollup).
+When every poll of a project fails for 30 minutes, its people get an email, and another when checks
+are back (decision 054). A poller that does not run cannot send it.
 
 ## The scan funnel
 

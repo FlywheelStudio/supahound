@@ -30,6 +30,7 @@ import { accessTokenFor } from "../supabase/credentials.js";
 import { isRevokedGrant, OAuthError, type OAuthClient } from "../supabase/oauth.js";
 import type { TokenVault } from "../vault/vault.js";
 import { opsLog } from "../logging/opsLog.js";
+import { sendOutageEmails } from "./outageEmail.js";
 
 // One poll of one project, entirely inside one tenant's scope. Transactions stay short and never
 // span an external call (Supabase logs, the model): load → call → compute → save.
@@ -290,6 +291,13 @@ async function refreshPosture(
 
 export async function pollProject(scope: ProjectScope, deps: PollDeps): Promise<PollOutcome> {
   const now = deps.now?.() ?? new Date();
+  const outcome = await runPoll(scope, deps, now);
+  // Tells the project's people when monitoring stops and when it recovers (decision 054).
+  if (deps.alerts && outcome.status !== "skipped") await sendOutageEmails(deps.app, scope, deps.alerts, outcome, now);
+  return outcome;
+}
+
+async function runPoll(scope: ProjectScope, deps: PollDeps, now: Date): Promise<PollOutcome> {
   const countSql = deps.countRequests ? pollCountSql(deps.env) : null;
 
   // 1. Claim, load and record intent. The audit row is written before the query runs.
