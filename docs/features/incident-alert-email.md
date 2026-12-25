@@ -69,6 +69,14 @@ Pending, in SQL: open, `email_alerts <> 'off'`, rank(severity) ≥ rank(email_al
 Cloudflare Email Service (decision 014). The sender domain must be onboarded to Email Sending.
 Hosted: `alerts@email.supahound.com`, set in the private deploy repo's `poller/wrangler.jsonc`.
 
+## A new project's first day (decision 060)
+
+`watchProjects` sets `projects.quiet_until` 24 hours ahead. While it is set, `sendPendingAlerts` skips what
+`heldOnFirstDay` holds: medium and low incidents that never emailed and did not come back after a fix. The
+first poll after it, `firstDay` clears the column, sends one `renderFirstDayEmail` per person, marks each
+incident alerted and writes an `alert_email` audit row for each. If no email went out it restores the
+column. Tests: `packages/core/test/db/firstDay.test.ts`.
+
 ## Testing
 
 - `packages/core/test/alerts.test.ts`: thresholds, the severity in the subject and body, the

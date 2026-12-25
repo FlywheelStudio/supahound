@@ -83,3 +83,4 @@
 | [decisions/052-incident-fixed.md](decisions/052-incident-fixed.md) | "I fixed this" closes one incident and silences nothing; the same cause again is a new incident that emails inside the repeat window; the email link works without sign-in, once, on Confirm; a repeat must cover the same tables (amends 050; #211) |
 | [decisions/057-marked-normal.md](decisions/057-marked-normal.md) | "This is normal for my app" marks one named network or table, behind sign-in, tells everyone, and is never offered for a leaked key or a critical incident (#223) |
 | [decisions/058-marks-that-end.md](decisions/058-marks-that-end.md) | Functions and buckets can be marked normal for 90 days; bursts still alert; "Still normal?" email a week before the end (#230) |
+| [decisions/060-quiet-first-day.md](decisions/060-quiet-first-day.md) | For 24 hours after a project is added, medium and low incidents wait for one summary email; critical and high email at once (#243) |

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { alertDue, dashboardOnly, fixUrl, neverNormal, renderIncidentEmail, REPEAT_WINDOW_DAYS, repeatSuppressible, type RenderedEmail } from "../alerts/email.js";
+import { heldOnFirstDay, renderFirstDayEmail } from "../alerts/firstDay.js";
 import type { Pool } from "pg";
 import { createFixLinks, dropFixLinks, linkReturnedFixes } from "../db/incidentFixes.js";
 import { countNormalMarks, incidentCauses } from "../db/normalMarks.js";
@@ -526,6 +527,40 @@ async function countRequests(
 
 const severityRank = { low: 1, medium: 2, high: 3, critical: 4 } as const;
 
+// A new project's first day (decision 060). Returns true while its medium and low alerts are held. Once it
+// is over, sends what it held in one email per person and records each incident as alerted, with an audit
+// row each, so the 7-day repeat rule counts the summary. When no email goes out, everything stays held.
+async function firstDay(scope: ProjectScope, deps: PollDeps, alerts: NonNullable<PollDeps["alerts"]>): Promise<boolean> {
+  const now = deps.now?.() ?? new Date();
+  const loaded = await withTenant(deps.app, scope.tenantId, async (tx) => {
+    const project = await repo.getProject(tx, scope.projectId);
+    if (!project?.quietUntil) return { until: null };
+    const held = await repo.endQuietFirstDay(tx, scope.projectId, now);
+    return { until: project.quietUntil, project, held: held?.filter((i) => !dashboardOnly(i)) ?? null, people: await repo.alertRecipients(tx, scope.projectId) };
+  });
+  if (loaded.until === null) return false;
+  if (loaded.held === null) return true;
+  if (loaded.held.length === 0 || loaded.people.length === 0) return false;
+  const projectUrl = new URL(`/w/${scope.tenantId}/p/${scope.projectId}`, alerts.appUrl).toString();
+  const mail = renderFirstDayEmail({
+    projectName: loaded.project.name, incidents: loaded.held, incidentsUrl: `${projectUrl}/incidents`, settingsUrl: `${projectUrl}/settings/notifications`,
+  });
+  const results = await Promise.allSettled(loaded.people.map(async (to) => alerts.send({ to, from: alerts.from, ...mail })));
+  const sent = results.filter((r) => r.status === "fulfilled").length;
+  const failed = results.length - sent;
+  await withTenant(deps.app, scope.tenantId, async (tx) => {
+    if (sent === 0) return repo.resumeQuietFirstDay(tx, scope.projectId, loaded.until);
+    for (const i of loaded.held!) {
+      await repo.markAlerted(tx, i.id, i.severity);
+      await repo.appendAudit(tx, {
+        projectId: scope.projectId, action: "alert_email",
+        detail: { kind: "first_day", incident_id: i.id, severity: i.severity, recipients: loaded.people.length, sent, failed, outcome: failed > 0 ? "partial" : "sent" },
+      });
+    }
+  });
+  return sent === 0;
+}
+
 // Sends each pending alert of one project to each of the project's people with an address
 // (decision 036: workspace owners and admins, and anyone with a role on the project), one email per
 // recipient (members never see each other's addresses). An incident is marked alerted when at
@@ -536,6 +571,7 @@ export async function sendPendingAlerts(scope: ProjectScope, deps: PollDeps): Pr
   const alerts = deps.alerts;
   if (!alerts) return 0;
   try {
+    const quiet = await firstDay(scope, deps, alerts);
     const loaded = await withTenant(deps.app, scope.tenantId, async (tx) => {
       const project = await repo.getProject(tx, scope.projectId);
       if (!project) return null;
@@ -543,7 +579,7 @@ export async function sendPendingAlerts(scope: ProjectScope, deps: PollDeps): Pr
     });
     if (!loaded) return 0;
     // Dashboard-only incidents (low signed-in definer calls, unflagged anon bucket listings) never email.
-    const pending = loaded.pending.filter((a) => !dashboardOnly(a));
+    const pending = loaded.pending.filter((a) => !dashboardOnly(a) && !(quiet && heldOnFirstDay(a)));
     if (pending.length === 0) return 0;
 
     const base = new URL(`/w/${scope.tenantId}`, alerts.appUrl).toString();

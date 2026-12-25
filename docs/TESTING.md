@@ -539,5 +539,16 @@ Stripe is the fake in `apps/web/e2e/support/fakeStripe.ts`, reached through the 
 | A reminder nobody got is tried again (#230) | The marks are not released | 2 tests fail |
 | No reminder for a paused project (#230) | `claimEndingMarks` ignores `paused` | 1 test fails |
 | The data job deletes ended marks (#230) | `applyRetention` keeps them | 1 test fails |
+| Medium and low wait on the first day (#243) | `sendPendingAlerts` holds nothing | 3 tests fail |
+| Critical and high never wait (#243) | `heldOnFirstDay` ignores the severity | 3 tests fail |
+| A return never waits (#243) | `heldOnFirstDay` ignores `cameBack` | 1 test fails |
+| The day lasts 24 hours (#243) | `endQuietFirstDay` ignores `quiet_until` | 1 test fails |
+| A failed summary is tried again (#243) | The hold is not restored | 1 test fails |
+| The summary goes once (#243) | The incidents are not marked alerted | 2 tests fail |
+| The summary counts for the repeat rule (#243) | Its audit row names no incident | 1 test fails |
+| Answered incidents are left out (#243) | `endQuietFirstDay` ignores marks | 1 test fails |
+| The project's level applies (#243) | `endQuietFirstDay` ignores `email_alerts` | 1 test fails |
+| Dashboard-only incidents are left out (#243) | `firstDay` keeps them | 1 test fails |
+| A picked project starts quiet (#243) | `watchProjects` sets no `quiet_until` | 6 tests fail |
 
 Older mutation checks (RLS, vault, OAuth, ZDR guard, windows) are listed in each WIP doc's build log.

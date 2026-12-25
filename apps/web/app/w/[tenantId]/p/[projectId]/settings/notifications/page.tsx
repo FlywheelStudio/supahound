@@ -48,6 +48,7 @@ export default async function ProjectNotifications({
         <h2 id="email-heading" className="mb-1 font-semibold">Email</h2>
         <p className="mb-4 text-sm text-slate-600">
           Supahound emails everyone with a role on this project when an incident on {p.name} opens or gets worse, at or above this level.
+          In a project's first 24 hours, medium and low ones wait for one summary email. The dashboard shows them at once.
         </p>
         {canEdit ? (
           <form action={setEmailAlertsAction} className="flex flex-wrap items-center gap-3 text-sm">

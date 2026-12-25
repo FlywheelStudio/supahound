@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import { POLLABLE_STATUSES } from "../billing/policy.js";
 import { checkWindowDays, STANDARD_INCIDENT_DAYS } from "../billing/history.js";
 import type { AlertLevel } from "../alerts/email.js";
+import { QUIET_HOURS, type HeldIncident } from "../alerts/firstDay.js";
 import type { Finding, Severity } from "../detectors/finding.js";
 import type { OwnershipMap } from "../ownership/ownership.js";
 import { connectionId, projectId, projectScope, tenantId, type ConnectionId, type ProjectId, type ProjectScope, type TenantId } from "../tenancy/scope.js";
@@ -74,16 +75,18 @@ export interface ProjectRecord {
   emailAlerts: AlertLevel;
   // Detector 12's paging threshold: anon calls from one network in one poll (decision 045).
   rpcBurstHits: number;
+  // A new project's medium and low alerts are held until then; null once the summary is out (decision 060).
+  quietUntil: Date | null;
 }
 
 export async function getProject(tx: TenantTx, id: ProjectId): Promise<ProjectRecord | null> {
   const rows = await tx.query<{
     connection_id: string; supabase_ref: string; ownership: OwnershipMap; expected_asns: number[]; paused: boolean;
     ownership_refreshed_at: Date | null; ownership_attempted_at: Date | null; ownership_error: string | null;
-    email_alerts: AlertLevel; name: string; active_until: Date | null; rpc_burst_hits: number;
+    email_alerts: AlertLevel; name: string; active_until: Date | null; rpc_burst_hits: number; quiet_until: Date | null;
   }>(
     `SELECT name, connection_id, supabase_ref, ownership, expected_asns, paused, active_until,
-            ownership_refreshed_at, ownership_attempted_at, ownership_error, email_alerts, rpc_burst_hits
+            ownership_refreshed_at, ownership_attempted_at, ownership_error, email_alerts, rpc_burst_hits, quiet_until
      FROM supahound.projects WHERE tenant_id = $1 AND id = $2`,
     [tx.tenantId, id],
   );
@@ -103,6 +106,7 @@ export async function getProject(tx: TenantTx, id: ProjectId): Promise<ProjectRe
     activeUntil: r.active_until,
     emailAlerts: r.email_alerts,
     rpcBurstHits: r.rpc_burst_hits,
+    quietUntil: r.quiet_until,
   };
 }
 
@@ -665,7 +669,7 @@ export async function listConnections(tx: TenantTx): Promise<ConnectionSummary[]
 // The project picker (issue #9). A ref already watched in this tenant is skipped, so a double
 // submit or two admins picking at once never fails and never duplicates. A ref whose removal is
 // scheduled (decision 042) is kept instead: the removal is cleared and the project keeps its
-// history. Returns the refs added or kept.
+// history. A new one starts its quiet first day (decision 060). Returns the refs added or kept.
 export async function watchProjects(
   tx: TenantTx,
   connection: ConnectionId,
@@ -673,8 +677,8 @@ export async function watchProjects(
 ): Promise<string[]> {
   if (projects.length === 0) return [];
   const rows = await tx.query<{ supabase_ref: string }>(
-    `INSERT INTO supahound.projects (tenant_id, connection_id, supabase_ref, name)
-     SELECT $1, $2, p.ref, p.name FROM unnest($3::text[], $4::text[]) AS p(ref, name)
+    `INSERT INTO supahound.projects (tenant_id, connection_id, supabase_ref, name, quiet_until)
+     SELECT $1, $2, p.ref, p.name, now() + interval '${QUIET_HOURS} hours' FROM unnest($3::text[], $4::text[]) AS p(ref, name)
      ON CONFLICT (tenant_id, supabase_ref) DO UPDATE
        SET removal_requested_at = NULL, active_until = NULL, delete_after = NULL, removal_source = NULL
        WHERE projects.removal_requested_at IS NOT NULL
@@ -788,6 +792,30 @@ export async function pendingAlerts(tx: TenantTx, id: ProjectId): Promise<Pendin
     signals: r.signals, findingCount: r.finding_count, hits: r.hits, openedAt: r.opened_at, lastSeenAt: r.last_seen_at,
     summary: r.summary,
   }));
+}
+
+// Ends a project's quiet first day once it is over, and returns what it held: every incident that never
+// emailed, open or not, at or above the project's level and not answered. Null when there is nothing to
+// end. The conditional update lets one worker do it.
+export async function endQuietFirstDay(tx: TenantTx, id: ProjectId, now: Date): Promise<HeldIncident[] | null> {
+  const ended = await tx.query(
+    "UPDATE supahound.projects SET quiet_until = NULL WHERE tenant_id = $1 AND id = $2 AND quiet_until <= $3 RETURNING id",
+    [tx.tenantId, id, now],
+  );
+  if (ended.length === 0) return null;
+  return tx.query<HeldIncident>(
+    `SELECT i.id, i.severity, i.detectors, i.signals FROM supahound.incidents i
+     JOIN supahound.projects p ON p.tenant_id = i.tenant_id AND p.id = i.project_id
+     WHERE i.tenant_id = $1 AND i.project_id = $2 AND i.alerted_severity IS NULL AND i.severity IN ('medium', 'low')
+       AND p.email_alerts <> 'off' AND ${RANK_SQL("i.severity")} >= ${RANK_SQL("p.email_alerts")} AND ${UNANSWERED}
+     ORDER BY ${RANK_SQL("i.severity")} DESC, i.opened_at`,
+    [tx.tenantId, id],
+  );
+}
+
+// The summary did not go out: hold on, and try again at the next poll.
+export async function resumeQuietFirstDay(tx: TenantTx, id: ProjectId, until: Date): Promise<void> {
+  await tx.query("UPDATE supahound.projects SET quiet_until = $3 WHERE tenant_id = $1 AND id = $2", [tx.tenantId, id, until]);
 }
 
 // True when another incident of this project, with the same actor and the same signal set, had

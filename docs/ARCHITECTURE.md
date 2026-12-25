@@ -146,7 +146,8 @@ by path, such as `@supahound/core/db/repo`. No build step sits between them.
    never reads as an all-clear.
 9. **Email.** After the save, `sendPendingAlerts` emails each open incident at or above the
    project's threshold that has not been emailed at its severity, one email per member, and marks it
-   (decision 030; `alerts/email.ts` renders it). A failed send stays pending for the next poll.
+   (decision 030; `alerts/email.ts` renders it). On a new
+   project's first day, medium and low ones wait for one summary (decision 060). A failed send stays pending for the next poll.
    People who may mark incidents fixed get their own one-use link (decision 052).
    Owners and Admins also get a link to the "This is normal for my app" page; it needs sign-in
    (decision 057). Incidents fully covered by marks are not open and do not email.
