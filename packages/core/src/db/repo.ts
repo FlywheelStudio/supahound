@@ -5,6 +5,7 @@ import { checkWindowDays, STANDARD_INCIDENT_DAYS } from "../billing/history.js";
 import type { AlertLevel } from "../alerts/email.js";
 import type { Finding, Severity } from "../detectors/finding.js";
 import type { OwnershipMap } from "../ownership/ownership.js";
+import type { MonitoringFacts } from "../status/monitoring.js";
 import { connectionId, projectId, projectScope, tenantId, type ConnectionId, type ProjectId, type ProjectScope, type TenantId } from "../tenancy/scope.js";
 import type { TokenVault } from "../vault/vault.js";
 import type { BillingMode } from "./billing.js";
@@ -476,13 +477,17 @@ export interface ProjectSummary {
   role: ProjectRole | null;
   // Decision 042: the scheduled removal, or null.
   removal: { activeUntil: Date; deleteAfter: Date } | null;
-  // Log gap (issue #133): the newest LOG_GAP_WINDOWS counted windows saw no edge-log request, after
-  // an earlier window saw some. Logging may have stopped, or the app went quiet.
-  logGap: boolean;
+  // What `monitoringStatus` (status/monitoring.ts) reads (issue #212).
+  monitoring: MonitoringFacts;
 }
 
-// About an hour of one-minute polls.
+// About an hour of one-minute polls. When the newest LOG_GAP_WINDOWS counted windows saw no edge-log
+// request, the project reads "No traffic seen" (issues #133 and #212).
 export const LOG_GAP_WINDOWS = 60;
+
+// Polls in the newest LOG_GAP_WINDOWS that saw REST traffic with an empty caller field before a
+// check counts as blind (issue #130). One such window is normal: a single call with no user token.
+export const CALLER_BLIND_WINDOWS = 3;
 
 function crossTenantCoverage(lastUnassessed: string[] | null, loaded: boolean, empty: boolean): ProjectSummary["crossTenant"] {
   if (lastUnassessed?.includes("cross_tenant")) return "unable_to_assess";
@@ -490,12 +495,25 @@ function crossTenantCoverage(lastUnassessed: string[] | null, loaded: boolean, e
   return lastUnassessed === null ? null : "assessed";
 }
 
+// A poll with rollup rows saw callers, so the fields do arrive and the flagged windows were real
+// calls without a token.
+function callerBlind(sawCallers: boolean, crossTenant: number, serviceRole: number): MonitoringFacts["callerBlind"] {
+  if (sawCallers) return [];
+  return [
+    ...(crossTenant >= CALLER_BLIND_WINDOWS ? ["cross_tenant" as const] : []),
+    ...(serviceRole >= CALLER_BLIND_WINDOWS ? ["service_role_misuse" as const] : []),
+  ];
+}
+
 export async function listProjects(tx: TenantTx): Promise<ProjectSummary[]> {
   const rows = await tx.query<{
     id: string; name: string; supabase_ref: string; paused: boolean; last_polled_at: Date | null;
     open_incidents: number; last_run_status: ProjectSummary["lastRunStatus"];
     last_unassessed: string[] | null; ownership_loaded: boolean; ownership_empty: boolean; email_alerts: AlertLevel;
-    rpc_burst_hits: number; role: ProjectRole | null; active_until: Date | null; delete_after: Date | null; log_gap: boolean;
+    rpc_burst_hits: number; role: ProjectRole | null; active_until: Date | null; delete_after: Date | null; had_traffic: boolean;
+    created_at: Date; disconnect_reason: MonitoringFacts["disconnectReason"]; pollable: boolean; checked_through: Date | null;
+    finished_status: "ok" | "unable_to_assess" | null; finished_error: string | null; finished_at: Date | null; log_quiet: boolean;
+    saw_callers: boolean; blind_cross_tenant: number; blind_service_role: number; posture_loaded_at: Date | null;
   }>(
     `SELECT p.id, p.name, p.supabase_ref, p.paused, p.last_polled_at, p.email_alerts, p.rpc_burst_hits, p.active_until, p.delete_after,
             supahound.project_role(p.id) AS role,
@@ -508,14 +526,38 @@ export async function listProjects(tx: TenantTx): Promise<ProjectSummary[]> {
               WHERE i.tenant_id = p.tenant_id AND i.project_id = p.id AND i.status = 'open') AS open_incidents,
             (SELECT r.status FROM supahound.poll_runs r
               WHERE r.tenant_id = p.tenant_id AND r.project_id = p.id ORDER BY r.started_at DESC LIMIT 1) AS last_run_status,
-            coalesce((SELECT count(*) = ${LOG_GAP_WINDOWS} AND bool_and(g.edge_requests = 0)
-                      FROM (SELECT r.edge_requests FROM supahound.poll_runs r
-                            WHERE r.tenant_id = p.tenant_id AND r.project_id = p.id AND r.status = 'ok' AND r.edge_requests IS NOT NULL
-                            ORDER BY r.started_at DESC LIMIT ${LOG_GAP_WINDOWS}) g)
-                     AND EXISTS (SELECT 1 FROM supahound.poll_runs r
-                                 WHERE r.tenant_id = p.tenant_id AND r.project_id = p.id AND r.edge_requests > 0), false) AS log_gap
-     FROM supahound.projects p WHERE p.tenant_id = $1 ORDER BY p.name`,
-    [tx.tenantId],
+            quiet.log_quiet AND EXISTS (SELECT 1 FROM supahound.poll_runs r
+                                        WHERE r.tenant_id = p.tenant_id AND r.project_id = p.id AND r.edge_requests > 0) AS had_traffic,
+            quiet.log_quiet, p.created_at, c.disconnect_reason,
+            EXISTS (SELECT 1 FROM supahound.billing_accounts b
+                    WHERE b.tenant_id = p.tenant_id AND (b.status = ANY($2::text[]) OR b.exempt_at IS NOT NULL)) AS pollable,
+            (SELECT r.window_end FROM supahound.poll_runs r
+              WHERE r.tenant_id = p.tenant_id AND r.project_id = p.id AND r.status = 'ok'
+              ORDER BY r.started_at DESC LIMIT 1) AS checked_through,
+            finished.status AS finished_status, finished.error_code AS finished_error, finished.finished_at,
+            callers.saw_callers, callers.blind_cross_tenant, callers.blind_service_role,
+            (SELECT s.catalog_scanned_at FROM supahound.posture_scans s
+              WHERE s.tenant_id = p.tenant_id AND s.project_id = p.id) AS posture_loaded_at
+     FROM supahound.projects p
+     JOIN supahound.connections c ON c.tenant_id = p.tenant_id AND c.id = p.connection_id
+     CROSS JOIN LATERAL (
+       SELECT coalesce(count(*) = ${LOG_GAP_WINDOWS} AND bool_and(g.edge_requests = 0), false) AS log_quiet
+       FROM (SELECT r.edge_requests FROM supahound.poll_runs r
+             WHERE r.tenant_id = p.tenant_id AND r.project_id = p.id AND r.status = 'ok' AND r.edge_requests IS NOT NULL
+             ORDER BY r.started_at DESC LIMIT ${LOG_GAP_WINDOWS}) g) quiet
+     CROSS JOIN LATERAL (
+       SELECT coalesce(bool_or(g.templates > 0), false) AS saw_callers,
+              (count(*) FILTER (WHERE 'cross_tenant' = ANY(g.unassessed_detectors)))::int AS blind_cross_tenant,
+              (count(*) FILTER (WHERE 'service_role_misuse' = ANY(g.unassessed_detectors)))::int AS blind_service_role
+       FROM (SELECT r.templates, r.unassessed_detectors FROM supahound.poll_runs r
+             WHERE r.tenant_id = p.tenant_id AND r.project_id = p.id AND r.status = 'ok'
+             ORDER BY r.started_at DESC LIMIT ${LOG_GAP_WINDOWS}) g) callers
+     LEFT JOIN LATERAL (
+       SELECT r.status, r.error_code, r.finished_at FROM supahound.poll_runs r
+       WHERE r.tenant_id = p.tenant_id AND r.project_id = p.id AND r.status <> 'running'
+       ORDER BY r.started_at DESC LIMIT 1) finished ON true
+     WHERE p.tenant_id = $1 ORDER BY p.name`,
+    [tx.tenantId, POLLABLE_STATUSES],
   );
   return rows.map((r) => ({
     id: projectId(r.id), name: r.name, supabaseRef: r.supabase_ref, paused: r.paused,
@@ -525,7 +567,15 @@ export async function listProjects(tx: TenantTx): Promise<ProjectSummary[]> {
     rpcBurstHits: r.rpc_burst_hits,
     role: r.role,
     removal: r.active_until && r.delete_after ? { activeUntil: r.active_until, deleteAfter: r.delete_after } : null,
-    logGap: r.log_gap,
+    monitoring: {
+      createdAt: r.created_at, paused: r.paused, disconnectReason: r.disconnect_reason, activeUntil: r.active_until,
+      pollable: r.pollable, checkedThrough: r.checked_through,
+      lastFinished: r.finished_status === null ? null : { status: r.finished_status, errorCode: r.finished_error, at: r.finished_at },
+      quiet: !r.log_quiet ? null : r.had_traffic ? "stopped" : "never",
+      ownershipLoaded: r.ownership_loaded,
+      callerBlind: callerBlind(r.saw_callers, r.blind_cross_tenant, r.blind_service_role),
+      postureLoadedAt: r.posture_loaded_at,
+    },
   }));
 }
 

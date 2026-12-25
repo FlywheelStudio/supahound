@@ -315,8 +315,9 @@ time as polling stops, nothing emails, and the poller cannot report a stop on it
 that case, add a check outside both Workers: any log alert or monitor that fires when the poller
 cron's `polls_enqueued` log line (Workers Logs, once a minute) stops arriving.
 
-Customers see their side of it as a **log gap**: the project page shows one when the newest 60
-polls counted no edge-log request after earlier traffic. Each poll counts the window's requests with
+Customers see their side of it as the project's **monitoring status**
+([features/service-status.md](features/service-status.md)): "Not monitoring" once no logs were
+checked for 15 minutes, and "No traffic seen" when the newest 60 polls counted no edge-log request. Each poll counts the window's requests with
 the billing count query (one number, audited with the rollup).
 
 ## The scan funnel

@@ -13,7 +13,7 @@ role on the project (decision 036, since #24). The email shows:
   template when no model answers);
 - incident details: project, actor alias, detectors, requests, findings, first and last seen,
   signals;
-- a button to the dashboard, and a footer link to the threshold setting.
+- a button to the incident's page, and a footer link to that project's notification settings (#212).
 
 Owners and admins choose per project which severities email: every incident (default), medium and
 above, high and above, critical only, or off. Members see the setting.

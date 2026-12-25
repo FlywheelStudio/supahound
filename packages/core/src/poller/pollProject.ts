@@ -73,7 +73,7 @@ export interface OutgoingEmail extends RenderedEmail {
 export interface AlertDeps {
   send: (message: OutgoingEmail) => Promise<unknown>;
   from: { email: string; name: string };
-  // The web app's origin, for the dashboard and settings links.
+  // The web app's origin, for the incident and settings links.
   appUrl: string;
 }
 
@@ -598,8 +598,8 @@ export async function sendPendingAlerts(scope: ProjectScope, deps: PollDeps): Pr
     const pending = loaded.pending.filter((a) => !dashboardOnly(a));
     if (pending.length === 0) return 0;
 
-    const base = new URL(`/w/${scope.tenantId}`, alerts.appUrl).toString();
-    const settingsUrl = new URL(`/w/${scope.tenantId}/projects`, alerts.appUrl).toString();
+    const page = (path: string) => new URL(`/w/${scope.tenantId}/p/${scope.projectId}${path}`, alerts.appUrl).toString();
+    const settingsUrl = page("/settings/notifications");
     let emailed = 0;
     for (const a of pending.slice(0, MAX_ALERTS_PER_POLL)) {
       // A repeat of an incident that emailed in the last 7 days (#184, decision 050): no email.
@@ -625,7 +625,7 @@ export async function sendPendingAlerts(scope: ProjectScope, deps: PollDeps): Pr
         incident: a,
         previousSeverity: a.alertedSeverity,
         explanation: a.summary,
-        dashboardUrl: base,
+        dashboardUrl: page(`/incidents/${a.id}`),
         settingsUrl,
       });
       let sent = 0;

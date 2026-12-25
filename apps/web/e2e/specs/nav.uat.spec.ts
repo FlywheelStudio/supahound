@@ -40,7 +40,7 @@ test.describe("UAT: project navigation", () => {
     await expect(page).toHaveURL(new RegExp(`/w/${tenant}/p/${ID}$`));
     await expect(page.getByRole("heading", { name: "Api", exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Project status" })).toContainText("Open incidents1");
-    await expect(page.getByRole("main").getByRole("listitem").first()).toContainText(/critical|high|medium|low/);
+    await expect(page.getByRole("main").getByRole("listitem").filter({ hasText: "requests · last" })).toContainText(/critical|high|medium|low/);
     await expect(nav(page).getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
 
     await settled(page);

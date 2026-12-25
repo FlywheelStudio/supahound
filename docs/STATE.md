@@ -24,6 +24,7 @@ This file tracks only what is in progress and what is done.
 
 | Item | Issue | Shipped | Docs |
 | --- | --- | --- | --- |
+| Monitoring status: six states with a cause and next step, logs checked through, blind detectors shown; alert emails open the incident | #212 | 2026-12-25, PR into `develop`; not deployed | [features/service-status.md](features/service-status.md) |
 | Service-role alerts without an ASN: platform names, one incident per network, no repeat email within 7 days, expected networks, network memory by provider | #184, #185 | **Live** 2026-11-24: PRs #186 and #187, release #188 (main @ 83a5ecf); production migration `20261124000000_expected_networks` applied | [features/expected-networks.md](features/expected-networks.md), decision 050 |
 | Project removal with a grace period: a removed project stays active until its paid period ends and is deleted 7 days later unless an Owner or Admin keeps it; Keep project, re-pick and portal cancel | #118 | 2026-11-12, live (release #120) | [features/project-removal-grace.md](features/project-removal-grace.md), decision 042 |
 | Web latency: Worker placed next to Postgres, one round trip to open a transaction, pending bar on links | #115 | 2026-11-12, into `develop` | [features/web-latency.md](features/web-latency.md), decision 039 |

@@ -27,6 +27,6 @@ test.describe("UAT: detector 2 coverage on the overview", () => {
     await expect(row("Locked app")).toContainText("Cross-tenant reads: unable to assess");
     await expect(row("Team app")).toContainText("Cross-tenant reads: no owner-scoped tables found");
     await expect(row("Owned app")).not.toContainText("Cross-tenant reads");
-    await expect(row("Owned app")).toContainText("ok");
+    await expect(row("Owned app")).toContainText("Partly monitoring");
   });
 });

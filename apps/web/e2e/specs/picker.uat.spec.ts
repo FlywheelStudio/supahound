@@ -49,7 +49,7 @@ test.describe("UAT: choose the projects Supahound watches", () => {
     expect(await watchedRefs(tenant)).toEqual([SHOP]);
 
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Overview" }).click();
-    await expect(page.getByRole("listitem").filter({ hasText: "Shop" })).toContainText("waiting for first poll");
+    await expect(page.getByRole("listitem").filter({ hasText: "Shop" })).toContainText("Starting");
     await expect(page.getByRole("heading", { name: "Finish setup" })).toHaveCount(0); // the first watched project ends setup
     await expect(page.getByRole("link", { name: "Choose projects" })).toHaveCount(0);
   });
