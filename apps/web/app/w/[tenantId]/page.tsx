@@ -143,6 +143,7 @@ export default async function Workspace({
               <p className="mt-2 text-sm text-slate-500">
                 Supahound asks for read access to logs, database metadata and the project list only. Supabase lets only an
                 Owner or Administrator of the organization approve this.
+                {data.role === "owner" && <>{" "}If that is not you, <Link href={`/w/${tenant}/settings#admins`} className="underline">invite them as an admin</Link>.</>}
               </p>
             </form>
           )}

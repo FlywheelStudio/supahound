@@ -1,8 +1,8 @@
 # Sign-up to the first watched project
 
 Issues #213 and #214. Decisions [053](../decisions/053-signup-questions.md),
-[055](../decisions/055-trial-starts-at-first-project.md), [056](../decisions/056-setup-check-and-test-alert.md) and
-[057](../decisions/057-follow-up-emails.md).
+[055](../decisions/055-trial-starts-at-first-project.md), [056](../decisions/056-setup-check-and-test-alert.md),
+[057](../decisions/057-follow-up-emails.md) and [058](../decisions/058-workspace-admin-invites.md).
 
 ## What it does
 
@@ -22,6 +22,9 @@ Issues #213 and #214. Decisions [053](../decisions/053-signup-questions.md),
 
 8. **Follow-up emails** (decision 057), each at most once per workspace: the first scan is ready; setup is
    unfinished after 24 hours, with a link to the right step; the trial ends in 2 days, with the price.
+9. **Hand-off** (decision 058). When someone else has the card or owns the Supabase organization, the owner
+   invites them as a workspace admin. The card step and the connect step link to Workspace settings → Owners
+   and admins, which works before the card. The invited person lands on the step that is next.
 
 ## How it works
 
@@ -44,6 +47,9 @@ Issues #213 and #214. Decisions [053](../decisions/053-signup-questions.md),
 - **Follow-up emails:** text in `packages/core/src/onboarding/emails.ts`, rules in `onboarding/flow.ts`, the
   once-only record in `packages/core/src/db/onboardingEmails.ts`. The poll that finishes the first scan sends
   that one. The poller's cron checks the other two every hour at :10, with billing on.
+
+- **Hand-off:** `packages/core/src/db/workspaceInvites.ts`, the actions in `settings/adminActions.ts`, the list in
+  `components/Admins.tsx`. `/invite` takes both kinds of token.
 
 ## Limits
 

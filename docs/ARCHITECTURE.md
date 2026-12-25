@@ -346,6 +346,7 @@ All tables live in schema `supahound` and carry `tenant_id`.
 | `signup_answers` | The three sign-up answers per workspace: role, kind of business, company size (decision 053). The owner and the system read it; never updated |
 | `alert_tests` | The newest test alert per person per project: asked, sent, confirmed (decision 056). A person reaches only their own row; the poller sends |
 | `onboarding_emails` | Which follow-up emails a workspace got: claimed, sent, failed or skipped (decision 057). System only; no address |
+| `workspace_invites` | An email invite to be a workspace admin: token hash, expiry, accepted or canceled (decision 058). Owners write; owners and admins read |
 
 Data controls (decision 037): once a day at 00:40 UTC the poller enqueues a `data` message per
 tenant. For a workspace that does not pay, the job deletes incidents, findings and poll runs past

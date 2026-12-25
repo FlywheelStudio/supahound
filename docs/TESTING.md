@@ -221,6 +221,7 @@ Scenario IDs are stable. Add new ones at the end. Use the "UAT scenario" issue t
 | UAT-W72 | A signed-out user who opens a workspace page returns to it after sign-in |
 | UAT-W73 | An owner starts connecting a second Supabase organization from the project picker |
 | UAT-W74 | A new project opens its Setup check page, which updates by itself after the first poll; the test alert goes to the person who asked, and only their press on the page from its link confirms it (`setupCheck.uat.spec.ts`, decision 056) |
+| UAT-W75 | Before the card, an owner invites a workspace admin; only the invited address can accept; they land on the card step as Admin, cannot invite, and lose access when removed (`handoff.uat.spec.ts`, decision 058) |
 
 ### Billing (automated, `apps/web/e2e/specs/billing.uat.spec.ts` and `projectBilling.uat.spec.ts`, decisions 028 and 041)
 

@@ -18,6 +18,7 @@ const TABLES = [
   "signup_answers",
   "alert_tests",
   "onboarding_emails",
+  "workspace_invites",
   "security_events",
   "public_tables",
   "expected_networks", "service_role_network_names",

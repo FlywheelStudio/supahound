@@ -85,3 +85,4 @@
 | [decisions/055-trial-starts-at-first-project.md](decisions/055-trial-starts-at-first-project.md) | The 7-day trial starts at the first watched project, or 30 days after the card check; it never restarts |
 | [decisions/056-setup-check-and-test-alert.md](decisions/056-setup-check-and-test-alert.md) | The Setup check page after the picker; the poller sends a test alert, and the person confirms that it arrived |
 | [decisions/057-follow-up-emails.md](decisions/057-follow-up-emails.md) | Three follow-up emails, each at most once per workspace: first scan, setup unfinished after 24 hours, trial ending in 2 days |
+| [decisions/058-workspace-admin-invites.md](decisions/058-workspace-admin-invites.md) | An owner invites workspace admins by email, before the card and the connection (amends 036) |

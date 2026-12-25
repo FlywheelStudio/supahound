@@ -268,6 +268,11 @@ export default async function Billing({
               {portal}
             </div>
           )}
+          {role === "owner" && (
+            <p className="mt-6 text-sm text-slate-600">
+              Someone else has the card? <a href={`/w/${tenant}/settings#admins`} className="underline">Invite them as an admin</a>. They can add it and connect Supabase too.
+            </p>
+          )}
           {canManage && (
             <p className="mt-6 text-sm text-slate-600">
               To disconnect Supabase or close this workspace instead, open <a href={`/w/${tenant}/settings`} className="underline">Workspace settings</a>.

@@ -21,6 +21,7 @@ This file tracks only what is in progress and what is done.
 | Trial starts at the first watched project | #221 | Built 2026-12-25; not deployed; no migration | #217 first; Erik approves the billing terms, here and on the site | decision 055 |
 | Setup check page and test alert | #226 | Built 2026-12-25; not deployed | #217, #218 and #222 first; Erik approves migration `20261228010000_alert_tests` (apply it before both Workers) | [features/signup.md](features/signup.md), decision 056 |
 | Follow-up emails | #232 | Built 2026-12-25; not deployed | #227 first; Erik approves the three emails and migration `20261228020000_onboarding_emails` (apply it before the poller) | [features/signup.md](features/signup.md), decision 057 |
+| Hand-off: invite a workspace admin before the card | #239 | Built 2026-12-25; not deployed | #232 first; Erik approves migration `20261228030000_workspace_invites` (apply it after `20261224020000` and before the web Worker) | [features/signup.md](features/signup.md), decision 058 |
 
 ## Completed
 

@@ -19,7 +19,8 @@ only the projects they have a role on: in the dropdown, on the overview, and by 
 | Remove the project | Yes | Workspace admins only | No | No |
 
 Workspace owners and admins are Owner and Admin on every project, with no rows. Workspace-level
-actions (connect Supabase, add projects, billing) still use the workspace role.
+actions (connect Supabase, add projects, billing) still use the workspace role. Owners invite and
+remove workspace admins in Workspace settings (decision 058).
 
 ## How it works
 

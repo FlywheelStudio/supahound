@@ -1,10 +1,11 @@
 import { previewInvite } from "@supahound/core/db/people";
+import { previewAdminInvite } from "@supahound/core/db/workspaceInvites";
 import Link from "../../components/NavLink";
 import { withPool } from "../../lib/db";
 import { ACCEPT_ERRORS, invitePagePath, ROLE_HELP, ROLE_LABEL } from "../../lib/people";
 import { messageFor } from "../../lib/security";
 import { currentUser } from "../../lib/supabase";
-import { acceptInviteAction } from "./actions";
+import { acceptAdminInviteAction, acceptInviteAction } from "./actions";
 
 // The link in a project invite email lands here (issue #24, decision 036). Opening it changes
 // nothing: the invitee signs in (magic link), checks what they join, then presses Accept.
@@ -17,13 +18,18 @@ export default async function Invite({ searchParams }: { searchParams: Promise<R
   const query = await searchParams;
   const token = query.token ?? "";
   const user = await currentUser();
-  const preview = await withPool((pool) => previewInvite(pool, token, new Date()));
+  // The token names either a project invite or a workspace admin invite (decision 058).
+  const { project, admin } = await withPool(async (pool) => {
+    const project = await previewInvite(pool, token, new Date());
+    return { project, admin: project ? null : await previewAdminInvite(pool, token, new Date()) };
+  });
+  const preview = project ?? admin;
   const error = messageFor(ACCEPT_ERRORS, query.error);
 
   if (!preview) {
     return (
       <Frame>
-        <h1 className="text-2xl font-semibold">Project invite</h1>
+        <h1 className="text-2xl font-semibold">Invite</h1>
         <p role="alert" className="text-red-800">{ACCEPT_ERRORS.invalid}</p>
       </Frame>
     );
@@ -32,7 +38,7 @@ export default async function Invite({ searchParams }: { searchParams: Promise<R
   if (!user) {
     return (
       <Frame>
-        <h1 className="text-2xl font-semibold">You are invited to a project on Supahound</h1>
+        <h1 className="text-2xl font-semibold">{project ? "You are invited to a project on Supahound" : "You are invited to a Supahound workspace"}</h1>
         <p className="text-slate-700">Sign in with the address the invite was sent to. Then you can accept it.</p>
         <Link href={`/login?next=${encodeURIComponent(invitePagePath(token))}`}
           className="inline-block rounded-md bg-slate-950 px-4 py-2 text-center font-medium text-white hover:bg-slate-800">
@@ -51,9 +57,11 @@ export default async function Invite({ searchParams }: { searchParams: Promise<R
 
   return (
     <Frame>
-      <h1 className="text-2xl font-semibold">Join {preview.projectName}</h1>
+      <h1 className="text-2xl font-semibold">Join {project ? project.projectName : admin!.workspaceName}</h1>
       <p className="text-slate-700">
-        You are invited as <strong>{ROLE_LABEL[preview.role]}</strong>. {ROLE_HELP[preview.role]}
+        {project
+          ? <>You are invited as <strong>{ROLE_LABEL[project.role]}</strong>. {ROLE_HELP[project.role]}</>
+          : <>You are invited as a workspace <strong>Admin</strong>. You can add the card, connect Supabase and choose the projects to watch.</>}
       </p>
       {error && <p role="alert" className="text-red-800">{error}</p>}
       {blocked ? (
@@ -67,7 +75,7 @@ export default async function Invite({ searchParams }: { searchParams: Promise<R
           <Link href="/app" className="text-sm text-slate-600 underline">Go to Supahound</Link>
         </>
       ) : (
-        <form action={acceptInviteAction}>
+        <form action={project ? acceptInviteAction : acceptAdminInviteAction}>
           <input type="hidden" name="token" value={token} />
           <button className="rounded-md bg-slate-950 px-4 py-2 font-medium text-white hover:bg-slate-800">Accept invite</button>
         </form>
