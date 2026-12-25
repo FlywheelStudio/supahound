@@ -98,27 +98,27 @@ describe.skipIf(pgInfo === null)("poller heartbeat and log gap", () => {
 
   describe("log gap", () => {
     const summary = async (s: ProjectScope) =>
-      withTenant(db.app, s.tenantId, async (tx) => (await repo.listProjects(tx)).find((p) => p.id === s.projectId)!);
+      withTenant(db.app, s.tenantId, async (tx) => (await repo.listProjects(tx)).find((p) => p.id === s.projectId)!.monitoring);
     const minute = (n: number) => new Date(NOW.getTime() - (repo.LOG_GAP_WINDOWS + 10 - n) * 60_000);
 
     it("shows after LOG_GAP_WINDOWS zero-request windows that follow traffic, and not before", async () => {
       await run(a, minute(0), "ok", 25);
       for (let i = 1; i < repo.LOG_GAP_WINDOWS; i++) await run(a, minute(i), "ok", 0);
-      expect((await summary(a)).logGap).toBe(false);
+      expect((await summary(a)).quiet).toBeNull();
       await run(a, minute(repo.LOG_GAP_WINDOWS), "ok", 0);
-      expect((await summary(a)).logGap).toBe(true);
+      expect((await summary(a)).quiet).toBe("stopped");
       // Traffic again clears it; the other tenant never saw it.
       await run(a, minute(repo.LOG_GAP_WINDOWS + 1), "ok", 3);
-      expect((await summary(a)).logGap).toBe(false);
-      expect((await summary(b)).logGap).toBe(false);
+      expect((await summary(a)).quiet).toBeNull();
+      expect((await summary(b)).quiet).toBeNull();
     });
 
-    it("never shows for a project that has had no traffic at all, or whose windows were not counted", async () => {
+    it("tells a project that never had traffic apart, and says nothing for one whose windows were not counted", async () => {
       for (let i = 0; i <= repo.LOG_GAP_WINDOWS; i++) await run(a, minute(i), "ok", 0);
-      expect((await summary(a)).logGap).toBe(false);
+      expect((await summary(a)).quiet).toBe("never");
       await run(b, minute(0), "ok", 25);
       for (let i = 1; i <= repo.LOG_GAP_WINDOWS; i++) await run(b, minute(i), "ok", null);
-      expect((await summary(b)).logGap).toBe(false);
+      expect((await summary(b)).quiet).toBeNull();
     });
 
     it("stores each poll window's request count beside the rollup, audited before it runs", async () => {

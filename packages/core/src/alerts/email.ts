@@ -6,7 +6,7 @@ import type { Explanation } from "../explainer/validate.js";
 //
 // Every string that came from outside this file is treated as untrusted, even after the
 // explainer's validator: links are stripped, length is capped, then HTML is escaped. The only
-// links in the email are Supahound's own dashboard and settings URLs, built from APP_URL.
+// links in the email are Supahound's own incident and settings URLs, built from APP_URL.
 
 export type AlertLevel = Severity | "off";
 export const ALERT_LEVELS: readonly AlertLevel[] = ["low", "medium", "high", "critical", "off"];
@@ -65,9 +65,9 @@ export interface AlertEmailInput {
   // The severity of the previous email for this incident; null for the first one.
   previousSeverity: Severity | null;
   explanation: Explanation | null;
-  // https://app.example/w/<tenant>: the only link in the email.
+  // https://app.example/w/<tenant>/p/<project>/incidents/<incident>: the page the button opens.
   dashboardUrl: string;
-  // https://app.example/w/<tenant>/projects: where the threshold is changed.
+  // https://app.example/w/<tenant>/p/<project>/settings/notifications: where the threshold is changed.
   settingsUrl: string;
 }
 
@@ -252,7 +252,7 @@ export function renderIncidentEmail(input: AlertEmailInput): RenderedEmail {
     ...facts.map(([k, v]) => `${k}: ${v}`),
     ...(signals.length > 0 ? [`Signals: ${signals.join("; ")}`] : []),
     "",
-    `Open the dashboard: ${input.dashboardUrl}`,
+    `Open the incident: ${input.dashboardUrl}`,
     "",
     "You get this email because you are a member of this Supahound workspace.",
     `Change which severities email you in project settings: ${input.settingsUrl}`,
@@ -303,7 +303,7 @@ ${stepItems ? section("Suggested remediation", `<ol style="margin:0;padding-left
 ${section("Incident details", `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-top:1px solid #e2e8f0">${factRows}</table>${signalItems ? `<p style="margin:12px 0 4px;font-size:14px;color:#64748b">Signals</p><ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.5;color:#0f172a">${signalItems}</ul>` : ""}`)}
 <tr><td style="padding:0 32px 32px">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td style="border-radius:6px;background:#0f172a"><a href="${dashboard}" style="display:inline-block;padding:12px 20px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:6px">Open the dashboard</a></td>
+<td style="border-radius:6px;background:#0f172a"><a href="${dashboard}" style="display:inline-block;padding:12px 20px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:6px">Open the incident</a></td>
 </tr></table>
 </td></tr>
 <tr><td style="padding:20px 32px;border-top:1px solid #e2e8f0;font-size:12px;line-height:1.6;color:#64748b">
