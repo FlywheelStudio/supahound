@@ -128,7 +128,7 @@ describe.skipIf(pgInfo === null)("marks that end", () => {
     expect([Math.round((m!.endsAt!.getTime() - Date.now()) / DAY), m!.by]).toEqual([90, "admin@agency.test"]);
     await mark("table", "prices");
     expect(await keep("table", "prices")).toBe(false);
-    const audit = await db.admin.query("SELECT detail FROM supahound.audit_log WHERE tenant_id = $1 AND action = 'detection_setting' AND detail->>'setting' = 'normal_mark' ORDER BY id", [A]);
+    const audit = await db.admin.query("SELECT detail FROM supahound.audit_log WHERE tenant_id = $1 AND action = 'detection_setting' AND detail->>'setting' = 'normal_mark' ORDER BY created_at", [A]);
     expect(audit.rows.map((r) => r.detail.change)).toEqual(["mark", "renew"]);
   });
 
