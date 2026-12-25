@@ -137,6 +137,7 @@ by path, such as `@supahound/core/db/repo`. No build step sits between them.
    show in incidents and history but never email, at any alert threshold (`dashboardOnly`).
 6. **Group.** The incident engine (`incidents/engine.ts`) groups findings per tenant + project +
    actor, in a 15-minute window. It pages on a new incident at high or above, or on an escalation to high.
+   Activity after a person marked the incident fixed opens a new one (decision 052).
 7. **Explain.** `explainer/features.ts` rebuilds a whitelist of structured features and replaces
    actor IDs with aliases. `explainer/llm.ts` calls Haiku 5.5, then Grok 4.20 non-reasoning, then
    template text. The validator rejects any number or entity not in the evidence. An incident is
@@ -146,6 +147,7 @@ by path, such as `@supahound/core/db/repo`. No build step sits between them.
 9. **Email.** After the save, `sendPendingAlerts` emails each open incident at or above the
    project's threshold that has not been emailed at its severity, one email per member, and marks it
    (decision 030; `alerts/email.ts` renders it). A failed send stays pending for the next poll.
+   People who may mark incidents fixed get their own one-use link (decision 052).
 
 **Heartbeat** (issues #133 and #159, `poller/heartbeat.ts`). Two crons check Supahound's own
 polling through the scheduler role, which reads `poll_runs (status, finished_at)` and no other
@@ -291,6 +293,7 @@ Objects are keyed `logs/YYYY/MM/DD/HH/<ms>-<uuid>.ndjson` (UTC). Self-hosters ma
 | `data_job` | poller (queue) | `tenant_id`, `paying`, `purged`, `connections_deleted`, `projects_deleted`, `resolved`, `incidents`, `findings`, `pollRuns`, `oauthStates` | Daily data job: retention and purge counts |
 | `data_job_done` | poller (queue) | `tenant_id` | Data job finished |
 | `data_job_crashed` | poller (queue) | `tenant_id` | Data job threw; retried |
+| `incident_fixed_email_failed` | web | `project_id`, `failed` | Emails about an incident marked fixed from an email link did not all send |
 | `close_workspace_failed` | web | `tenant_id` | Closing a workspace failed before anything closed |
 | `billing_return_failed` | web | `tenant_id` | The Stripe return page could not sync billing |
 | `billing_sync_failed` | web | `tenant_id` | A billing sync after a change failed |
@@ -326,6 +329,7 @@ All tables live in schema `supahound` and carry `tenant_id`.
 | `scan_domain_links` | A verified scan domain → the one project it belongs to (decision 040) |
 | `public_tables` | Tables in `public` a project's Owners or Admins marked intentionally public: detector 11 skips them, the Posture page shows their read findings as accepted (decision 045) |
 | `expected_networks` | Networks a project's Owners or Admins marked as expected, by normalized name: detector 4 raises no network signal for them; a browser, app or manual tool still alerts (decision 050) |
+| `incident_fixes`, `incident_fix_links` | "I fixed this" marks on incidents and whether the problem came back; the one-use email links, as token hashes, which only the system can read (decision 052) |
 | `audit_log` | Every query and model call, append-only |
 | `security_events` | Supahound's own security events: sign-ins, invites, role changes, connections, project changes, closing, data deletion; actor, action, target, result; IDs and enums only. Workspace owners read it (RLS); append-only for signed-in users; 90 days (a year on Enterprise, decision 048) once the workspace stops paying (decision 044) |
 | `billing_accounts`, `stripe_events`, `project_usage` | Billing per workspace: Stripe customer, validated card, trial, standing, billing model (seats or per project), Enterprise flag (decision 048); processed Stripe events; requests per project per day (decisions 028, 041) |

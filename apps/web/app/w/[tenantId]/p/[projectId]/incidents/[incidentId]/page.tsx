@@ -5,13 +5,15 @@ import { getIncident } from "@supahound/core/db/repo";
 import Link from "../../../../../../../components/NavLink";
 import { notFound } from "next/navigation";
 import { SeverityBadge, Shell } from "../../../../../../../components/Shell";
-import { StatusBadge } from "../../../../../../../components/StatusBadge";
+import { CameBackBadge, StatusBadge } from "../../../../../../../components/StatusBadge";
 import { mode } from "../../../../../../../lib/billing";
 import { canMarkExpected, markableNetworks } from "../../../../../../../lib/detectionSettings";
+import { canMarkFixed, fixedLine, fixNoticeFrom } from "../../../../../../../lib/incidentFix";
 import { codeSegments, durationLabel, explanationOf, fallbackSummary, parseIncidentId } from "../../../../../../../lib/incidents";
-import { projectPath, utc } from "../../../../../../../lib/nav";
+import { incidentPath, projectPath, utc } from "../../../../../../../lib/nav";
 import { loadProjectPage } from "../../../../../../../lib/projectPage";
 import { markExpectedNetworkAction } from "../../settings/actions";
+import { markFixedAction, undoFixedAction } from "./actions";
 
 // One incident (issue #44, decision 035). The incident is read in the same paid-gate transaction
 // as the project list, filtered by tenant, project and the 30-day window. Anything else (another
@@ -37,7 +39,13 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-export default async function IncidentDetail({ params }: { params: Promise<{ tenantId: string; projectId: string; incidentId: string }> }) {
+export default async function IncidentDetail({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ tenantId: string; projectId: string; incidentId: string }>;
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
   const id = parseIncidentId((await params).incidentId);
   if (!id) notFound();
   const d = await loadProjectPage(params, async (tx, p) => {
@@ -56,6 +64,15 @@ export default async function IncidentDetail({ params }: { params: Promise<{ ten
   const markable = canMarkExpected(d.projectRole) ? markableNetworks(i, networks, d.extra.expected) : [];
   const { tenant, project: p } = d;
   const e = explanationOf(i.summary);
+  const mayFix = canMarkFixed(d.projectRole);
+  const notice = fixNoticeFrom(await searchParams, i, p.emailAlerts);
+  const ids = (
+    <>
+      <input type="hidden" name="tenantId" value={d.tenant} />
+      <input type="hidden" name="projectId" value={p.id} />
+      <input type="hidden" name="incidentId" value={i.id} />
+    </>
+  );
   const what = i.detectors.map(detectorLabel).join(" and ") || "Unusual activity";
 
   return (
@@ -66,9 +83,55 @@ export default async function IncidentDetail({ params }: { params: Promise<{ ten
         <p className="mt-2 flex flex-wrap items-center gap-3">
           <SeverityBadge severity={i.severity} />
           <StatusBadge status={i.status} />
+          {i.cameBack && <CameBackBadge />}
           <span className="text-sm text-slate-600">{p.name}</span>
         </p>
       </header>
+
+      {notice && (
+        <p role="status" className={`mb-6 rounded-md border p-3 text-sm ${notice.tone === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-red-200 bg-red-50 text-red-900"}`}>
+          {notice.text}
+        </p>
+      )}
+
+      {i.cameBackFrom && (
+        <p className="mb-6 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          This came back after someone marked it fixed.{" "}
+          <Link href={incidentPath(tenant, p.id, i.cameBackFrom)} className="underline">See the earlier incident</Link>
+        </p>
+      )}
+
+      {i.fix ? (
+        <section aria-label="Fixed" className="mb-6 flex flex-wrap items-center gap-3 rounded-md border border-slate-200 bg-white p-4 text-sm text-slate-700">
+          <p>
+            {fixedLine(i.fix)}
+            {i.fix.returned && (
+              <>
+                {" "}It came back.{" "}
+                {i.fix.returned.incidentId && (
+                  <Link href={incidentPath(tenant, p.id, i.fix.returned.incidentId)} className="underline">See the new incident</Link>
+                )}
+              </>
+            )}
+          </p>
+          {mayFix && !i.fix.returned && (
+            <form action={undoFixedAction}>
+              {ids}
+              <button className="rounded-md border border-slate-300 px-3 py-1 font-medium hover:bg-slate-50">Undo</button>
+            </form>
+          )}
+        </section>
+      ) : mayFix ? (
+        // On a phone the button stays in reach at the bottom of the screen.
+        <form action={markFixedAction}
+          className="fixed inset-x-0 bottom-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-200 bg-white p-3 md:static md:mb-6 md:border-0 md:bg-transparent md:p-0">
+          {ids}
+          <button className="w-full rounded-md bg-slate-950 px-4 py-2 font-medium text-white hover:bg-slate-800 md:w-auto">I fixed this</button>
+          <span className="text-sm text-slate-600">Closes this incident. It silences nothing.</span>
+        </form>
+      ) : (
+        <p className="mb-6 text-sm text-slate-600">The project&apos;s owners, admins and editors can mark this incident fixed.</p>
+      )}
 
       <section aria-label="Incident facts" className="mb-6 rounded-md border border-slate-200 bg-white p-4">
         <dl className="grid grid-cols-2 gap-4 md:grid-cols-3">
@@ -131,6 +194,7 @@ export default async function IncidentDetail({ params }: { params: Promise<{ ten
           </ol>
         </section>
       )}
+      {!i.fix && mayFix && <div aria-hidden className="h-24 md:hidden" />}
     </Shell>
   );
 }

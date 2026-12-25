@@ -53,6 +53,19 @@ describe("applyFindings", () => {
     expect(r.updates[0]).toMatchObject({ notify: true, incident: { id: "inc-1", severity: "high" } });
   });
 
+  it("opens a new incident for activity after a person marked the open one fixed (#211)", () => {
+    const open = openIncident(A1, { fixedAt: new Date(at(-3)) });
+    const r = applyFindings(A1, [open], [finding("user:u1", "medium", -1)], NOW);
+    expect(r.updates[0]!.incident).toMatchObject({ id: null, findingCount: 1, hits: 1 });
+    expect(r.resolved.map((i) => i.id)).toEqual(["inc-1"]);
+  });
+
+  it("keeps late rows from before the mark on the fixed incident", () => {
+    const open = openIncident(A1, { fixedAt: new Date(at(-3)) });
+    const r = applyFindings(A1, [open], [finding("user:u1", "medium", -4)], NOW);
+    expect(r.updates[0]!.incident).toMatchObject({ id: "inc-1", findingCount: 3 });
+  });
+
   it("stacks detectors on the same actor", () => {
     const r = applyFindings(A1, [openIncident()], [finding("user:u1", "medium", -1, "service_role_misuse")], NOW);
     expect(r.updates[0]!.incident).toMatchObject({ severity: "high", detectors: ["cross_tenant", "service_role_misuse"] });

@@ -1,5 +1,7 @@
 # 050: Service-role alerts without an ASN: network names, repeat suppression, expected networks
 
+Amended by 052: a repeat must also cover the same tables, functions and buckets, and a problem that came back after "I fixed this" is never suppressed.
+
 Date: 2026-11-24 · Issues #184, #185 · Builds on 003 (network memory), 030 (alert email), 045 (detection settings)
 
 ## Context

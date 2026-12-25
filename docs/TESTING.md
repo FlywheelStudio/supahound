@@ -186,7 +186,7 @@ Scenario IDs are stable. Add new ones at the end. Use the "UAT scenario" issue t
 | UAT-W20 | Project settings: General with Remove, Notifications with SMS Coming soon, Plan, People (live since #24); Soon badge on Security scan |
 | UAT-W21 | A project ID from another workspace, a made-up ID and a malformed ID are each a 404 |
 | UAT-W22 | A viewer opens every project page but gets no Add project, no Remove and no alert form |
-| UAT-W23 | The incident list shows 30 days of open and resolved incidents, newest first, in keyset pages; a 31-day-old resolved one is gone (`incidents.uat.spec.ts`) |
+| UAT-W23 | The incident list shows 30 days of incidents of every status, newest first, in keyset pages; a 31-day-old quiet one is gone (`incidents.uat.spec.ts`) |
 | UAT-W24 | The incident detail shows the actor alias, signals, counts, time range, summary and suggested fix; no raw IDs; a summary from counts when none is stored |
 | UAT-W25 | Another workspace's, another project's, an old resolved, a made-up or a malformed incident, and a malformed cursor, are each a 404; so is my incident for another workspace's user |
 | UAT-W26 | An owner invites a colleague by email; signed out, they open the link, sign in, accept, and see only that project; the other project is a 404; the link works once (`people.uat.spec.ts`) |
@@ -215,6 +215,8 @@ Scenario IDs are stable. Add new ones at the end. Use the "UAT scenario" issue t
 | UAT-W53 | The owner reads a member's sign-in and an invite on Settings → Security log; the member gets no log and no link; the rows hold no address (`securityLog.uat.spec.ts`, decision 044) |
 | UAT-W54 | An Enterprise workspace sees a 200-day-old incident (list and detail) and security event, not a 370-day-old one; the plan page says "1-year history"; clearing the flag hides them on the next request without deleting them (`incidents.uat.spec.ts`, decision 048) |
 | UAT-W55 | An owner marks a service-role incident's network as expected from the incident page and lands on Notifications with the mark listed and audited; the incident stops offering it; a viewer sees the network but no button, and a replayed owner form is refused; Remove clears the mark (`expectedNetworks.uat.spec.ts`, decision 050) |
+| UAT-W60 | An owner marks an incident fixed on its page, undoes it and marks it again; it leaves the open list; the same attack opens a new incident marked "Came back", linked both ways, and emails; a viewer gets no button and a replayed owner form is refused (`incidentFixed.uat.spec.ts`, decision 052) |
+| UAT-W61 | The alert email's link works in a browser with no session: opening it changes nothing, Confirm closes that one incident once and signs nobody in; everyone on the project is emailed; after Undo the used link is refused; a viewer's email has no link; a made-up link names no project |
 
 ### Billing (automated, `apps/web/e2e/specs/billing.uat.spec.ts` and `projectBilling.uat.spec.ts`, decisions 028 and 041)
 
@@ -493,5 +495,20 @@ Stripe is the fake in `apps/web/e2e/support/fakeStripe.ts`, reached through the 
 | Enterprise: the security log shows a year (#170) | `listSecurityEvents` uses a fixed 90 days | 3 Postgres tests fail |
 | Enterprise: the detail shows a year (#170) | `getIncident` uses a fixed 30 days | 5 Postgres tests fail |
 | Enterprise: pages say "the last year" (#170) | `windowPhrase` always prints days | 1 web unit test fails |
+| A viewer cannot mark (#211) | The insert and update policies allow `viewer` | 1 test fails |
+| A mark carries the signed-in user's own name (#211) | The insert policy drops the `marked_by` check | 1 test fails |
+| No signed-in user reads a fix link (#211) | The `system_only` policy allows everyone | 1 test fails |
+| A fix link works once (#211) | `readLink` ignores `used_at` | 1 test fails |
+| A fix link expires (#211) | `readLink` ignores `expires_at` | 1 test fails |
+| A lost role stops the link (#211) | `readLink` ignores the role | 1 test fails |
+| A viewer gets no link (#211) | `sendPendingAlerts` makes a link for everyone | 3 tests fail |
+| A return emails inside the repeat window (#211) | `sendPendingAlerts` ignores `cameBack` | 1 test fails |
+| An empty answer is not a return (#211) | `linkReturnedFixes` counts `empty` | 1 test fails |
+| Another table is not a return (#211) | `linkReturnedFixes` ignores the target | 1 test fails |
+| Late rows from before the mark are not a return (#211) | `linkReturnedFixes` ignores `marked_at` | 1 test fails |
+| A mark is watched for 90 days (#211) | The window is 900 days | 1 test fails |
+| A rise in severity ends the mark (#211) | `ACTIVE_FIX` ignores severity | 1 test fails |
+| A repeat covers the same tables (#211) | `repeatAlertSent` ignores the target | 1 test fails |
+| Activity after the mark is a new incident (#211) | The engine ignores `fixedAt` | 3 tests fail |
 
 Older mutation checks (RLS, vault, OAuth, ZDR guard, windows) are listed in each WIP doc's build log.

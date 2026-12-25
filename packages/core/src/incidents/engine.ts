@@ -18,7 +18,7 @@ export interface IncidentUpdate {
 
 export interface EngineResult {
   updates: IncidentUpdate[];
-  // Open incidents whose actor went quiet past the window before acting again.
+  // Open incidents whose actor went quiet past the window, or was marked fixed, before acting again.
   resolved: Incident[];
 }
 
@@ -54,7 +54,10 @@ export function applyFindings(scope: ProjectScope, open: Incident[], findings: F
     const lastSeen = new Date(Math.max(...group.map((f) => Date.parse(f.lastSeen)), 0) || now.getTime());
     const firstSeen = new Date(Math.min(...group.map((f) => Date.parse(f.firstSeen))) || now.getTime());
     const current = open.find((i) => i.actor === actor);
-    const active = current && firstSeen.getTime() - current.lastSeenAt.getTime() <= WINDOW_MS;
+    // Activity after a person marked the incident fixed is a new incident, never more of the old one
+    // (decision 052). Late rows from before the mark still belong to the old one.
+    const afterFix = current?.fixedAt ? lastSeen.getTime() > current.fixedAt.getTime() : false;
+    const active = current && !afterFix && firstSeen.getTime() - current.lastSeenAt.getTime() <= WINDOW_MS;
     if (current && !active) resolved.push({ ...current, status: "resolved" });
 
     const base: Incident = active

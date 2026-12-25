@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  actorAlias, alertDue, dashboardOnly, cleanText, meetsThreshold, proseHtml, renderIncidentEmail, stripLinks, truncate,
+  actorAlias, alertDue, dashboardOnly, cleanText, fixUrl, meetsThreshold, proseHtml, renderIncidentEmail, stripLinks, truncate,
   type AlertEmailInput,
 } from "../src/alerts/email.js";
 import { ALICE } from "./helpers.js";
@@ -97,6 +97,25 @@ describe("renderIncidentEmail", () => {
 
   it("links only to Supahound's own pages", () => {
     expect(hrefs(email.html)).toEqual([base.dashboardUrl, base.settingsUrl]);
+  });
+
+  it("carries the person's own fix link only when they have one (#211)", () => {
+    expect(renderIncidentEmail(base).html).not.toContain("I fixed this");
+    expect(renderIncidentEmail(base).text).not.toContain("I fixed this");
+    const url = fixUrl("https://app.supahound.test", "t.o_k-en");
+    expect(url).toBe("https://app.supahound.test/fixed?token=t.o_k-en");
+    const m = renderIncidentEmail({ ...base, fixUrl: url });
+    expect(hrefs(m.html)).toContain(url);
+    expect(m.text).toContain(`I fixed this: ${url}`);
+    expect(m.html).toContain("You will be asked to confirm");
+  });
+
+  it("says when a fixed incident came back (#211)", () => {
+    const m = renderIncidentEmail({ ...base, cameBack: true });
+    expect(m.subject).toContain("Came back: ");
+    expect(m.text).toContain("This came back after someone marked it fixed.");
+    expect(m.html).toContain("This came back after someone marked it fixed.");
+    expect(renderIncidentEmail(base).text).not.toContain("came back after");
   });
 
   it("is a complete, table-based HTML document with a plain-text part", () => {

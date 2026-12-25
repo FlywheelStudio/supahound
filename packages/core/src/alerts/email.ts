@@ -69,7 +69,21 @@ export interface AlertEmailInput {
   dashboardUrl: string;
   // https://app.example/w/<tenant>/projects: where the threshold is changed.
   settingsUrl: string;
+  // It repeats an incident someone marked fixed (decision 052).
+  cameBack?: boolean;
+  // This person's "I fixed this" link; null or absent for someone who may not mark it.
+  fixUrl?: string | null;
 }
+
+// The page behind the "I fixed this" button. It asks for a Confirm press: a mail scanner that opens
+// the link changes nothing.
+export function fixUrl(appUrl: string, token: string): string {
+  const url = new URL("/fixed", appUrl);
+  url.searchParams.set("token", token);
+  return url.toString();
+}
+
+export const CAME_BACK_TEXT = "This came back after someone marked it fixed.";
 
 export interface RenderedEmail {
   subject: string;
@@ -206,6 +220,7 @@ function fallbackSummary(i: AlertIncident): string {
 
 function title(input: AlertEmailInput): string {
   const what = input.incident.detectors.map(detectorLabel).join(" + ") || "Unusual activity";
+  if (input.cameBack) return `Came back: ${what}`;
   return input.previousSeverity ? `${what} escalated` : what;
 }
 
@@ -238,10 +253,13 @@ export function renderIncidentEmail(input: AlertEmailInput): RenderedEmail {
     ? `Severity rose from ${SEVERITY_LABEL[input.previousSeverity]} to ${sev}.`
     : null;
 
+  const notes = [...(input.cameBack ? [CAME_BACK_TEXT] : []), ...(escalation ? [escalation] : [])];
+  const fixNote = "Already fixed it? You will be asked to confirm. We email you if it comes back.";
+
   const text = [
     `${sev.toUpperCase()} SEVERITY: ${heading}`,
     SEVERITY_MEANING[i.severity],
-    ...(escalation ? [escalation] : []),
+    ...notes,
     "",
     "WHAT HAPPENED",
     summary,
@@ -253,6 +271,7 @@ export function renderIncidentEmail(input: AlertEmailInput): RenderedEmail {
     ...(signals.length > 0 ? [`Signals: ${signals.join("; ")}`] : []),
     "",
     `Open the dashboard: ${input.dashboardUrl}`,
+    ...(input.fixUrl ? ["", `I fixed this: ${input.fixUrl}`, fixNote] : []),
     "",
     "You get this email because you are a member of this Supahound workspace.",
     `Change which severities email you in project settings: ${input.settingsUrl}`,
@@ -294,7 +313,7 @@ ${body}
 </tr></table>
 <h1 style="margin:16px 0 8px;font-size:22px;line-height:1.3;font-weight:700;color:#0f172a">${escapeHtml(heading)}</h1>
 <p style="margin:0 0 4px;font-size:15px;line-height:1.5;color:#334155">on <strong>${escapeHtml(project)}</strong></p>
-<p style="margin:12px 0 0;padding:10px 12px;border-left:4px solid ${c.border};background:#f8fafc;font-size:14px;line-height:1.5;color:#334155">${escapeHtml(SEVERITY_MEANING[i.severity])}${escalation ? `<br><strong>${escapeHtml(escalation)}</strong>` : ""}</p>
+<p style="margin:12px 0 0;padding:10px 12px;border-left:4px solid ${c.border};background:#f8fafc;font-size:14px;line-height:1.5;color:#334155">${escapeHtml(SEVERITY_MEANING[i.severity])}${notes.map((n) => `<br><strong>${escapeHtml(n)}</strong>`).join("")}</p>
 </td></tr>
 <tr><td style="height:16px;line-height:16px">&nbsp;</td></tr>
 ${section("What happened", `<p style="margin:0;font-size:15px;line-height:1.6;color:#0f172a">${summaryHtml}</p>`)}
@@ -305,6 +324,10 @@ ${section("Incident details", `<table role="presentation" cellpadding="0" cellsp
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
 <td style="border-radius:6px;background:#0f172a"><a href="${dashboard}" style="display:inline-block;padding:12px 20px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:6px">Open the dashboard</a></td>
 </tr></table>
+${input.fixUrl ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:12px"><tr>
+<td style="border-radius:6px;border:1px solid #94a3b8"><a href="${escapeHtml(input.fixUrl)}" style="display:inline-block;padding:11px 20px;font-size:15px;font-weight:600;color:#0f172a;text-decoration:none;border-radius:6px">I fixed this</a></td>
+</tr></table>
+<p style="margin:8px 0 0;font-size:13px;line-height:1.5;color:#64748b">${escapeHtml(fixNote)}</p>` : ""}
 </td></tr>
 <tr><td style="padding:20px 32px;border-top:1px solid #e2e8f0;font-size:12px;line-height:1.6;color:#64748b">
 You get this email because you are a member of this Supahound workspace.
