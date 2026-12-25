@@ -1,6 +1,6 @@
 # "This is normal for my app"
 
-Issue #223. Decision 057. Uses the marks of [expected-networks.md](expected-networks.md) and
+Issue #223. Decision 061. Uses the marks of [expected-networks.md](expected-networks.md) and
 [posture-scan.md](posture-scan.md); sits beside [incident-fixed.md](incident-fixed.md).
 
 ## What it does

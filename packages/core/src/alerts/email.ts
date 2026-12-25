@@ -44,7 +44,7 @@ export function repeatSuppressible(incident: { severity: Severity; signals: read
   return incident.severity !== "critical" && !incident.signals.some((s) => NEVER_SUPPRESS_SIGNALS.has(s));
 }
 
-// Why an incident may not be marked normal (decision 057): a key in a browser or a mobile app gives
+// Why an incident may not be marked normal (decision 061): a key in a browser or a mobile app gives
 // anyone full access, and a critical incident must always be looked at. Null when it may.
 export function neverNormal(incident: { severity: Severity; signals: readonly string[] }): "leaked_key" | "critical" | null {
   if (incident.signals.some((s) => NEVER_SUPPRESS_SIGNALS.has(s))) return "leaked_key";
@@ -81,7 +81,7 @@ export interface AlertEmailInput {
   // This person's "I fixed this" link; null or absent for someone who may not mark it.
   fixUrl?: string | null;
   // The incident's "This is normal for my app" page; null or absent for someone who may not mark, or
-  // when nothing in the incident can be marked (decision 057).
+  // when nothing in the incident can be marked (decision 061).
   normalUrl?: string | null;
   // How many things this project marked normal, and the page that lists them.
   marks?: { count: number; url: string };

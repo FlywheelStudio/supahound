@@ -18,7 +18,7 @@ export const TARGET = (f: string) =>
      WHEN 'storage_listing' THEN ${f}.evidence->>'bucketFingerprint' END`;
 
 // Every finding of incident alias `i` is something this project's Owners or Admins marked normal
-// (decision 057): a read of a table marked public, or the service-role key on an expected network with
+// (decision 061): a read of a table marked public, or the service-role key on an expected network with
 // no signal beyond the network. One finding outside the marks, and the incident is not normal.
 const MARKED_FINDING = (f: string) =>
   `CASE ${f}.detector

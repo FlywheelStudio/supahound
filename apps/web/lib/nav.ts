@@ -29,7 +29,7 @@ export function incidentPath(tenant: TenantId, project: ProjectId, incident: str
   return `${projectPath(tenant, project, "incidents")}/${incident}`;
 }
 
-// Where one cause of an incident is marked normal (decision 057). The alert email links here.
+// Where one cause of an incident is marked normal (decision 061). The alert email links here.
 export function markNormalPath(tenant: TenantId, project: ProjectId, incident: string): string {
   return `${incidentPath(tenant, project, incident)}/normal`;
 }

@@ -149,7 +149,7 @@ by path, such as `@supahound/core/db/repo`. No build step sits between them.
    (decision 030; `alerts/email.ts` renders it). A failed send stays pending for the next poll.
    People who may mark incidents fixed get their own one-use link (decision 052).
    Owners and Admins also get a link to the "This is normal for my app" page; it needs sign-in
-   (decision 057). Incidents fully covered by marks are not open and do not email.
+   (decision 061). Incidents fully covered by marks are not open and do not email.
 
 **Heartbeat** (issues #133 and #159, `poller/heartbeat.ts`). Two crons check Supahound's own
 polling through the scheduler role, which reads `poll_runs (status, finished_at)` and no other

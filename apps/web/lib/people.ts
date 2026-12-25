@@ -29,7 +29,7 @@ const MATRIX: Record<ProjectAction, readonly ProjectRole[]> = {
   // Attach or detach a verified scan domain (issue #100, decision 040).
   link_domains: ["owner", "admin"],
   // Mark one cause normal, which silences it: a public table (detector 11, decision 045) or an
-  // expected network (detector 4's network signals, decision 050). One right for both (decision 057).
+  // expected network (detector 4's network signals, decision 050). One right for both (decision 061).
   mark_normal: ["owner", "admin"],
   // Mark an incident fixed, or undo it (issue #211, decision 052). It silences nothing.
   mark_fixed: ["owner", "admin", "editor"],

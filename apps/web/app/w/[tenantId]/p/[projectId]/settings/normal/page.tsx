@@ -7,7 +7,7 @@ import { canMarkNormal, causeText, normalNoticeFrom, normalPath } from "../../..
 import { loadProjectPage } from "../../../../../../../lib/projectPage";
 import { removeNormalAction } from "./actions";
 
-// Everything this project's owners and admins marked normal (issue #223, decision 057), so quiet never
+// Everything this project's owners and admins marked normal (issue #223, decision 061), so quiet never
 // looks the same as clean. The alert email links here.
 
 export default async function MarkedNormal({

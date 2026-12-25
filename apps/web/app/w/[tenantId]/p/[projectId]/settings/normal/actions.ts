@@ -12,7 +12,7 @@ import { paidProject, parseIds, projectActionError } from "../../../../../../../
 import { tellProject } from "../../../../../../../lib/tellProject";
 import { requireUser } from "../../../../../../../lib/supabase";
 
-// Mark one cause normal, or remove the mark (issue #223, decision 057): the project's owners and
+// Mark one cause normal, or remove the mark (issue #223, decision 061): the project's owners and
 // admins, from an incident's confirm page, the Posture page or the Marked normal list. The role is
 // checked in the same transaction as the write, RLS refuses any other role, and both are audited. A new
 // mark is emailed to everyone on the project: a silence is never quiet. Logic and tests: lib/normal.ts.

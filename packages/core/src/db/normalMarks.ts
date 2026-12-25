@@ -4,7 +4,7 @@ import {
 } from "./detectionSettings.js";
 import type { TenantTx } from "./tenant.js";
 
-// "This is normal for my app" (issue #223, decision 057): one view over the marks that already exist,
+// "This is normal for my app" (issue #223, decision 061): one view over the marks that already exist,
 // expected networks (decision 050) and intentionally public tables (decision 045). A mark names one
 // cause. There is no mark for a detector, an incident or a whole project.
 

@@ -10,7 +10,7 @@ import { sendPendingAlerts, type OutgoingEmail, type PollDeps } from "../../src/
 import { projectScope, verifiedUserId, type ProjectId, type ProjectScope, type TenantId, type UserId } from "../../src/tenancy/scope.js";
 import { pgInfo, useDb } from "./harness.js";
 
-// "This is normal for my app" (issue #223, decision 057) against real Postgres with forced RLS: which
+// "This is normal for my app" (issue #223, decision 061) against real Postgres with forced RLS: which
 // causes an incident offers, when it reads as normal, who may mark, and what the alert email says.
 
 const NOW = new Date("2026-12-26T12:30:00Z");

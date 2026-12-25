@@ -5,7 +5,7 @@ import type { ProjectId, TenantId } from "@supahound/core/tenancy/scope";
 import { projectPath } from "./nav";
 import { can } from "./people";
 
-// "This is normal for my app" (issue #223, decision 057) as pure functions, so every branch is testable.
+// "This is normal for my app" (issue #223, decision 061) as pure functions, so every branch is testable.
 // The server actions check the role in the same transaction as the write; RLS refuses the same writes
 // again (decisions 045 and 050).
 
