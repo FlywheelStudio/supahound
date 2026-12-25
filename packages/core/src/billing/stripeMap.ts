@@ -1,7 +1,7 @@
 import type { SubscriptionSnapshot } from "../db/billing.js";
 import type { BillingEvent, VerificationSession } from "./flow.js";
 import {
-  ENTERPRISE_FROM_REQUESTS, isBillingStatus, PRICE_LABEL, PRO_FROM_REQUESTS, TRIAL_DAYS, USAGE_WINDOW_DAYS, type Seats, type Tier,
+  ENTERPRISE_FROM_REQUESTS, isBillingStatus, PRICE_LABEL, PRO_FROM_REQUESTS, TRIAL_DAYS, TRIAL_START_BY_DAYS, USAGE_WINDOW_DAYS, type Seats, type Tier,
 } from "./policy.js";
 import type { ProjectSub } from "./projects.js";
 
@@ -172,7 +172,7 @@ const millions = (n: number) => `${n / 1_000_000} million`;
 // trial false: the workspace or its owner already had the free trial (decision 037).
 export function termsText(trial = true): string {
   const start = trial
-    ? `Free for ${TRIAL_DAYS} days. `
+    ? `Free for ${TRIAL_DAYS} days, counted from the first project you watch, or from ${TRIAL_START_BY_DAYS} days after the card check if you watch none by then. `
     : "No free trial: this workspace or its owner already had one, so the first charge is today. ";
   const end = trial ? "Cancel any time from Billing; cancel before the trial ends and you pay nothing." : "Cancel any time from Billing.";
   return `${start}We place a $1 hold on your card to confirm it with your bank, and release it at once. ` +

@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 import type { StripeGateway } from "../billing/flow.js";
 import { accessFor } from "../billing/policy.js";
-import { isLive, type ProjectSub } from "../billing/projects.js";
+import { isLive, trialEndsAt, type ProjectSub } from "../billing/projects.js";
 import { projectSubFromStripe, type StripeSubscription } from "../billing/stripeMap.js";
 import {
   getBilling, isPaying, listProjectSubscriptions, refreshStanding, retentionPlan, saveProjectSubscription, saveSubscription, watchedProjects,
@@ -114,7 +114,7 @@ export async function closeWorkspace(deps: CloseDeps, input: { user: UserId; ten
     let until: Date | null;
     if (b.model === "project") {
       const subs = (await listProjectSubscriptions(tx)).filter((s) => isLive(s.status));
-      const trial = b.trialEnd && b.trialEnd > now ? b.trialEnd : null;
+      const trial = trialEndsAt(b, now); // a trial that has not started keeps nothing open (decision 055)
       const paid = projectsPaidUntil(subs);
       until = paid && trial ? (paid > trial ? paid : trial) : paid ?? trial;
     } else {

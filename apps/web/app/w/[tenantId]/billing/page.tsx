@@ -1,6 +1,6 @@
 import { accessFor, accessForAccount, isExemptEmail, needsEnterprise, PRICE_LABEL, REJECTION_TEXT, TRIAL_DAYS } from "@supahound/core/billing/policy";
 import { termsText } from "@supahound/core/billing/stripeMap";
-import { trialEndsAt } from "@supahound/core/billing/projects";
+import { trialEndsAt, trialWaitsUntil } from "@supahound/core/billing/projects";
 import { getBilling, grantExemption, listProjectSubscriptions, projectTiers, trialAvailable } from "@supahound/core/db/billing";
 import { getClosure, isClosedNow } from "@supahound/core/db/closure";
 import { listProjects } from "@supahound/core/db/repo";
@@ -94,6 +94,7 @@ export default async function Billing({
   const canManage = role !== "member";
   const now = new Date();
   const trialEnd = trialEndsAt(billing, now);
+  const trialWaits = trialWaitsUntil(billing, now);
   const rows = summaryRows(data.subs, new Map(tiers.map((t) => [t.id, t.name])));
   // Decision 042: projects whose removal is scheduled, with their dates.
   const removals = data.projects.filter((p) => p.removal);
@@ -149,7 +150,7 @@ export default async function Billing({
         <section aria-label="Project subscriptions" className="rounded-md border border-slate-200 bg-white p-6">
           <dl className="grid grid-cols-[10rem_1fr] gap-y-2 text-sm">
             <dt className="text-slate-500">Status</dt>
-            <dd>{access === "grace" ? "Payment failed, retrying" : trialEnd ? `Free trial until ${trialEnd.toISOString().slice(0, 10)}` : "Active"}</dd>
+            <dd>{access === "grace" ? "Payment failed, retrying" : trialWaits ? `Free trial not started: it starts with your first project, or on ${trialWaits.toISOString().slice(0, 10)}` : trialEnd ? `Free trial until ${trialEnd.toISOString().slice(0, 10)}` : "Active"}</dd>
             <dt className="text-slate-500">Monthly total</dt>
             <dd>{dollars(monthlyTotalCents(data.subs))} for {rows.filter((r) => !r.sub.cancelAtPeriodEnd && r.sub.status !== "canceled").length} projects</dd>
           </dl>
@@ -228,7 +229,7 @@ export default async function Billing({
       ) : (
         <section className="rounded-md border border-slate-200 bg-white p-6">
           <h2 className="text-lg font-semibold">
-            {trial ? `Add a card to start your ${TRIAL_DAYS}-day free trial` : "Add a card to start your subscription"}
+            {trial ? `Add a card to get your ${TRIAL_DAYS}-day free trial` : "Add a card to start your subscription"}
           </h2>
           <p className="mt-2 text-sm text-slate-600">
             Every Supahound workspace needs a card that your bank confirms. Stripe handles the card; Supahound never sees
@@ -237,7 +238,11 @@ export default async function Billing({
           <dl aria-label="What it costs" className="mt-4 grid grid-cols-[7rem_1fr] gap-y-2 text-sm">
             <dt className="text-slate-500">Today</dt>
             <dd>{trial ? "Nothing. A $1 hold confirms the card and is released at once." : "The first month of each project you watch."}</dd>
-            <dt className="text-slate-500">{trial ? `After ${TRIAL_DAYS} days` : "Each month"}</dt>
+            {trial && (<>
+              <dt className="text-slate-500">Free trial</dt>
+              <dd>{TRIAL_DAYS} days, from the first project you watch.</dd>
+            </>)}
+            <dt className="text-slate-500">{trial ? "After the trial" : "Each month"}</dt>
             <dd>{PRICE_LABEL.starter} a month for each project you watch, or {PRICE_LABEL.pro} above 1 million requests in 30 days.</dd>
             <dt className="text-slate-500">Cancel</dt>
             <dd>Any time, from this page.</dd>
@@ -254,7 +259,7 @@ export default async function Billing({
               </span>
             </label>
             <button type="submit" className="rounded-md bg-slate-950 px-4 py-2 font-medium text-white hover:bg-slate-800">
-              {trial ? "Add card and start trial" : "Add card and subscribe"}
+              {trial ? "Add card and continue" : "Add card and subscribe"}
             </button>
           </form>
           {billing.model === "project" && billing.customerId && data.subs.some((x) => x.status === "unpaid" || x.status === "past_due") && (

@@ -78,7 +78,7 @@ async function subscribedOwner(page: Page, tag: string, email = uniqueEmail(tag)
   await expect(page).toHaveURL(/\/billing$/);
   const tenant = /\/w\/([0-9a-f-]{36})\//.exec(new URL(page.url()).pathname)![1]!;
   await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: /^Add card and start trial$/ }).click();
+  await page.getByRole("button", { name: /^Add card and continue$/ }).click();
   await page.getByRole("link", { name: "Pay with a good card", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/w/${tenant}\\?welcome=1$`));
   await pollPickedProject(tenant, `${tag} billed app`, []);

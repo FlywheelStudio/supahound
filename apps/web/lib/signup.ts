@@ -15,7 +15,7 @@ export function authCopy(params: Record<string, string | undefined>, cardRequire
       heading: `Create your ${PRODUCT_NAME} account`,
       button: "Email me a sign-up link",
       note: "No password. Already have an account? The same link signs you in.",
-      plan: "After you sign in, you add a card to start a 7-day free trial. Your bank confirms the card with a $1 hold, released at once.",
+      plan: "After you sign in, you add a card. Your bank confirms it with a $1 hold, released at once. Your 7-day free trial starts when you choose your first project.",
       signup,
     };
   }

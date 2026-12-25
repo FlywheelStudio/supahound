@@ -1,6 +1,7 @@
 # Sign-up to the first watched project
 
-Issues #213 and #214. Decision [053](../decisions/053-signup-questions.md).
+Issues #213 and #214. Decisions [053](../decisions/053-signup-questions.md) and
+[055](../decisions/055-trial-starts-at-first-project.md).
 
 ## What it does
 
@@ -8,7 +9,7 @@ Issues #213 and #214. Decision [053](../decisions/053-signup-questions.md).
    sign-up wording and the page to return to survive an error or a second send.
 2. **Create your workspace.** Three questions when `SUPAHOUND_SIGNUP_QUESTIONS` is `on`, and a
    workspace name filled in from a work address.
-3. **Card.** The page shows what is due today, after the trial, and how to cancel, then the full terms.
+3. **Card.** The trial starts with the first watched project (decision 055). The page shows what is due today, after the trial, and how to cancel, then the full terms.
    It says who is signed in and offers Sign out. Leaving Checkout is a neutral notice, not an error.
 4. **Connect Supabase.** The page says that an Owner or Administrator of the Supabase organization must
    approve. After approval the user lands on the project picker.

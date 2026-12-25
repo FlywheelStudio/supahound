@@ -17,8 +17,8 @@ import { startConnect } from "../actions";
 import { keepProjectAction, removeProjectAction, watchProjectsAction } from "./actions";
 import { Notice, Shell } from "../../../../components/Shell";
 import { projectPath } from "../../../../lib/nav";
-import { PRICE_LABEL, PRO_FROM_REQUESTS, USAGE_WINDOW_DAYS } from "@supahound/core/billing/policy";
-import { trialEndsAt } from "@supahound/core/billing/projects";
+import { PRICE_LABEL, PRO_FROM_REQUESTS, TRIAL_DAYS, USAGE_WINDOW_DAYS } from "@supahound/core/billing/policy";
+import { trialEndsAt, trialWaitsUntil } from "@supahound/core/billing/projects";
 import { getBilling, projectTiers } from "@supahound/core/db/billing";
 import { removalPreview } from "@supahound/core/db/removal";
 import { projectId as parseProjectId } from "@supahound/core/tenancy/scope";
@@ -93,7 +93,7 @@ export default async function Projects({
       const preview = removeId && watched.some((p) => p.id === removeId && !p.removal) ? await removalPreview(tx, removeId, now) : null;
       return {
         role, watched, tiers: await projectTiers(tx), connections: connections.length, tokens, preview,
-        trialEnd: trialEndsAt(billing, now), priced: mode() !== "off" && !billing.exempt,
+        trialEnd: trialEndsAt(billing, now), trialWaits: trialWaitsUntil(billing, now) !== null, priced: mode() !== "off" && !billing.exempt,
         perProject: billing.model === "project", billedPerProject: billing.model === "project" && !billing.exempt,
       };
     }),
@@ -214,7 +214,7 @@ export default async function Projects({
         {data.priced && (
           <p className="mb-6 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700" data-testid="project-price">
             Each project costs {PRICE_LABEL.starter} a month, or {PRICE_LABEL.pro} a month above {PRO_FROM_REQUESTS.toLocaleString("en-US")} requests
-            in {USAGE_WINDOW_DAYS} days. {data.trialEnd ? `Free until your trial ends on ${data.trialEnd.toISOString().slice(0, 10)}.` : "Billing starts the day you add it."}
+            in {USAGE_WINDOW_DAYS} days. {data.trialWaits ? `Your ${TRIAL_DAYS}-day free trial starts with the first project you add.` : data.trialEnd ? `Free until your trial ends on ${data.trialEnd.toISOString().slice(0, 10)}.` : "Billing starts the day you add it."}
           </p>
         )}
         {listings.map((l) => (

@@ -33,7 +33,7 @@ async function ownerWithCard(page: Page, tag: string, projects: { ref: string; n
   await expect(page).toHaveURL(/\/billing$/);
   const tenant = /\/w\/([0-9a-f-]{36})\//.exec(new URL(page.url()).pathname)![1]!;
   await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Add card and start trial" }).click();
+  await page.getByRole("button", { name: "Add card and continue" }).click();
   await page.getByRole("link", { name: "Pay with a good card", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/w/${tenant}\\?welcome=1$`));
   const token = `e2e-${tag}-${tenant}`;
@@ -70,10 +70,15 @@ const endTrial = (tenant: string) =>
   adminQuery("UPDATE supahound.billing_accounts SET trial_end = now() - interval '1 day' WHERE tenant_id = $1", [tenant]);
 
 test.describe("UAT: one subscription per project", () => {
-  test("UAT-W45 a project added during the trial shares the workspace trial; its plan page shows the first charge", async ({ page }) => {
+  test("UAT-W45 the first watched project starts the 7-day trial; its plan page shows the first charge", async ({ page }) => {
     const { tenant } = await ownerWithCard(page, "w45", [{ ref: "trialtrialtrialtrial", name: "Trial app" }]);
-    const [{ trial_end: trialEnd }] = await adminQuery<{ trial_end: Date }>("SELECT trial_end FROM supahound.billing_accounts WHERE tenant_id = $1", [tenant]) as [{ trial_end: Date }];
+    await page.goto(`/w/${tenant}/projects`);
+    await expect(page.getByTestId("project-price")).toContainText("Your 7-day free trial starts with the first project you add.");
+    const before = Date.now();
     const project = await watch(page, tenant, "Trial app");
+    const [{ trial_end: trialEnd }] = await adminQuery<{ trial_end: Date }>("SELECT trial_end FROM supahound.billing_accounts WHERE tenant_id = $1", [tenant]) as [{ trial_end: Date }];
+    expect(trialEnd.getTime()).toBeGreaterThanOrEqual(before + 7 * 86_400_000);
+    expect(trialEnd.getTime()).toBeLessThanOrEqual(Date.now() + 7 * 86_400_000);
     const [sub] = await projectSubs(tenant);
     expect([sub!.metadata.project_id, sub!.status, sub!.trial_end]).toEqual([project, "trialing", Math.floor(trialEnd.getTime() / 1000)]);
 
