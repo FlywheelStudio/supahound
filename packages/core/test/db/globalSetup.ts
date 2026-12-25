@@ -47,7 +47,9 @@ export default async function setup(project: TestProject): Promise<() => Promise
   const data = join(dir, "data");
   const port = 54000 + Math.floor(Math.random() * 1000);
   execFileSync(join(bin, "initdb"), ["-D", data, "-U", "postgres", "--auth=trust", "-E", "UTF8", "--no-instructions"], { stdio: "ignore" });
-  execFileSync(join(bin, "pg_ctl"), ["-D", data, "-l", join(dir, "log"), "-w", "-o", `-p ${port} -k ${dir} -c listen_addresses=''`, "start"], { stdio: "ignore" });
+  // No fsync: the cluster is thrown away. With it, a DROP DATABASE waits for a checkpoint that flushes every
+  // test file's database, which took over 10 seconds on a slow CI disk and timed the hook out.
+  execFileSync(join(bin, "pg_ctl"), ["-D", data, "-l", join(dir, "log"), "-w", "-o", `-p ${port} -k ${dir} -c listen_addresses='' -c fsync=off`, "start"], { stdio: "ignore" });
 
   const admin = new pg.Client({ host: dir, port, user: "postgres", database: "postgres" });
   await admin.connect();
