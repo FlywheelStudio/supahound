@@ -73,3 +73,17 @@ export function agoText(d: Date, now: Date): string {
   const days = Math.floor(s / 86_400);
   return `${days} ${days === 1 ? "day" : "days"} ago`;
 }
+
+// Where the time monitored starts: 30 days ago, or when the project was added.
+export function monitoredSince(created: Date, days: number, now: Date): Date {
+  return new Date(Math.max(created.getTime(), now.getTime() - days * 24 * HOUR_MS));
+}
+
+// "99.8%" with the time nobody checked. Rounds down, so it says 100% only when nothing is missing.
+export function monitoredText(checkedSeconds: number, since: Date, now: Date): { value: string; detail: string } {
+  const due = (now.getTime() - STALE_AFTER_MS - since.getTime()) / 1000;
+  if (due < MIN_GAP_SECONDS) return { value: "Starting", detail: "The first check takes a few minutes" };
+  const gap = Math.max(0, due - checkedSeconds);
+  if (gap < MIN_GAP_SECONDS) return { value: "100%", detail: "No gaps in the logs checked" };
+  return { value: `${Math.min(99.9, Math.floor(((due - gap) / due) * 1000) / 10)}%`, detail: `${durationText(gap)} of logs not checked` };
+}

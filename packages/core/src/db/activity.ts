@@ -61,3 +61,29 @@ export async function incidentStats(tx: TenantTx, project: ProjectId, days: numb
   );
   return { opened: row!.opened, lastSeenAt: row!.last_seen_at };
 }
+
+// Seconds of `since` to `now` whose logs were read and checked (issue #242). Windows of `ok` runs
+// never overlap (nextWindow), so they add up.
+export async function checkedSeconds(tx: TenantTx, project: ProjectId, since: Date, now: Date): Promise<number> {
+  const [row] = await tx.query<{ seconds: number }>(
+    `SELECT coalesce(sum(extract(epoch FROM least(window_end, $4::timestamptz) - greatest(window_start, $3::timestamptz))), 0)::float8 AS seconds
+     FROM supahound.poll_runs
+     -- A run starts after its window ends, so the started_at bound (which the index serves) drops nothing.
+     WHERE tenant_id = $1 AND project_id = $2 AND status = 'ok' AND started_at >= $3 AND window_end > $3 AND window_start < $4`,
+    [tx.tenantId, project, since, now],
+  );
+  return row!.seconds;
+}
+
+// Incident alerts in the last `days` days that reached at least one person. An alert that got worse
+// and emailed again counts twice. The emails about monitoring itself (decision 054) name no incident.
+export async function alertsEmailed(tx: TenantTx, project: ProjectId, days: number, now: Date): Promise<number> {
+  const [row] = await tx.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM supahound.audit_log
+     WHERE tenant_id = $1 AND project_id = $2 AND action = 'alert_email'
+       AND created_at >= $3::timestamptz - make_interval(days => $4)
+       AND detail ? 'incident_id' AND detail->>'outcome' IN ('sent', 'partial')`,
+    [tx.tenantId, project, now, days],
+  );
+  return row!.n;
+}

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { ACTIVITY_HOURS, hourlyActivity, incidentStats } from "../../src/db/activity.js";
+import { ACTIVITY_HOURS, alertsEmailed, checkedSeconds, hourlyActivity, incidentStats } from "../../src/db/activity.js";
 import * as repo from "../../src/db/repo.js";
 import { withTenant } from "../../src/db/tenant.js";
 import { projectScope, tenantId, type ProjectScope } from "../../src/tenancy/scope.js";
@@ -87,5 +87,38 @@ describe.skipIf(pgInfo === null)("dashboard activity", () => {
     await incident(a, daysAgo(10), daysAgo(9));
     await incident(b, daysAgo(1), daysAgo(1));
     expect(await stats(a)).toEqual({ opened: 1, lastSeenAt: daysAgo(5) });
+  });
+
+  // A second project of the same tenant: RLS does not hide it, so the query itself must.
+  const secondProject = () => withTenant(db.app, a.tenantId, async (tx) => {
+    const conn = await repo.createConnection(tx, db.vault, { label: "Second", token: "token-second" });
+    return projectScope(a.tenantId, await repo.createProject(tx, { connectionId: conn, supabaseRef: "secondrefsecondref02", name: "Second" }));
+  });
+
+  it("adds up the checked time inside the span, for this project's ok polls only", async () => {
+    const checked = (since: Date) => withTenant(db.app, a.tenantId, (tx) => checkedSeconds(tx, a.projectId, since, NOW));
+    expect(await checked(at("08:00"))).toBe(0);
+    await run(a, at("07:00"), at("08:10"), 5); // 10 minutes of it inside
+    await run(a, at("09:00"), at("09:05"), null);
+    await run(a, at("09:05"), at("09:30"), 5, "unable_to_assess");
+    await run(await secondProject(), at("10:00"), at("11:00"), 5);
+    expect(await checked(at("08:00"))).toBe(15 * 60);
+    expect(await checked(at("08:30"))).toBe(5 * 60);
+  });
+
+  it("counts incident alerts that reached someone, not other emails, failures or other projects", async () => {
+    const audit = (s: ProjectScope, detail: Record<string, unknown>, when = NOW, action = "alert_email") => db.admin.query(
+      "INSERT INTO supahound.audit_log (tenant_id, project_id, action, detail, created_at) VALUES ($1, $2, $3, $4, $5)",
+      [s.tenantId, s.projectId, action, JSON.stringify(detail), when],
+    );
+    const incident = { incident_id: randomUUID() };
+    await audit(a, { ...incident, outcome: "sent" });
+    await audit(a, { ...incident, outcome: "partial" });
+    for (const outcome of ["failed", "no_recipients", "repeat_suppressed"]) await audit(a, { ...incident, outcome });
+    await audit(a, { kind: "monitoring_stopped", outcome: "sent" });
+    await audit(a, { ...incident, outcome: "sent" }, NOW, "logs_query");
+    await audit(a, { ...incident, outcome: "sent" }, new Date("2026-10-31T12:00:00Z"));
+    await audit(await secondProject(), { ...incident, outcome: "sent" });
+    expect(await withTenant(db.app, a.tenantId, (tx) => alertsEmailed(tx, a.projectId, 30, NOW))).toBe(2);
   });
 });
