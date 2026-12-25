@@ -295,7 +295,7 @@ Objects are keyed `logs/YYYY/MM/DD/HH/<ms>-<uuid>.ndjson` (UTC). Self-hosters ma
 | `data_job` | poller (queue) | `tenant_id`, `paying`, `purged`, `connections_deleted`, `projects_deleted`, `resolved`, `incidents`, `findings`, `pollRuns`, `oauthStates` | Daily data job: retention and purge counts |
 | `data_job_done` | poller (queue) | `tenant_id` | Data job finished |
 | `data_job_crashed` | poller (queue) | `tenant_id` | Data job threw; retried |
-| `project_notice_email_failed` | web | `project_id`, `failed` | Emails to a project's people about a mark (fixed by email link, or normal) did not all send |
+| `project_notice_email_failed` | web, poller | `project_id`, `failed` | Emails to a project's people about a mark (fixed by email link, normal, or ending soon) did not all send |
 | `close_workspace_failed` | web | `tenant_id` | Closing a workspace failed before anything closed |
 | `billing_return_failed` | web | `tenant_id` | The Stripe return page could not sync billing |
 | `billing_sync_failed` | web | `tenant_id` | A billing sync after a change failed |
@@ -331,6 +331,7 @@ All tables live in schema `supahound` and carry `tenant_id`.
 | `scan_domain_links` | A verified scan domain → the one project it belongs to (decision 040) |
 | `public_tables` | Tables in `public` a project's Owners or Admins marked intentionally public: detector 11 skips them, the Posture page shows their read findings as accepted (decision 045) |
 | `expected_networks` | Networks a project's Owners or Admins marked as expected, by normalized name: detector 4 raises no network signal for them; a browser, app or manual tool still alerts (decision 050) |
+| `normal_marks` | Functions and buckets a project's Owners or Admins marked normal, for at most 90 days: findings are still stored, incidents they fully cover do not email (decision 058) |
 | `incident_fixes`, `incident_fix_links` | "I fixed this" marks on incidents and whether the problem came back; the one-use email links, as token hashes, which only the system can read (decision 052) |
 | `audit_log` | Every query and model call, append-only |
 | `security_events` | Supahound's own security events: sign-ins, invites, role changes, connections, project changes, closing, data deletion; actor, action, target, result; IDs and enums only. Workspace owners read it (RLS); append-only for signed-in users; 90 days (a year on Enterprise, decision 048) once the workspace stops paying (decision 044) |

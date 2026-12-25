@@ -19,13 +19,22 @@ export const TARGET = (f: string) =>
 
 // Every finding of incident alias `i` is something this project's Owners or Admins marked normal
 // (decision 057): a read of a table marked public, or the service-role key on an expected network with
-// no signal beyond the network. One finding outside the marks, and the incident is not normal.
+// no signal beyond the network. Or, until the mark ends, a call to a marked function or a listing of a
+// marked bucket, unless it was a burst (decision 058). One finding outside the marks, and the incident
+// is not normal.
+export const LIVE_MARK = (f: string, kinds: string, name: string) =>
+  `EXISTS (SELECT 1 FROM supahound.normal_marks k WHERE k.tenant_id = ${f}.tenant_id AND k.project_id = ${f}.project_id
+     AND k.kind IN (${kinds}) AND k.name = ${name} AND k.ends_at > now())`;
+// A signed-out mark covers signed-in calls too; a signed-in mark never covers signed-out ones.
+export const FUNCTION_KINDS = (f: string) => `'function', CASE WHEN ${f}.evidence->>'role' = 'authenticated' THEN 'user_function' END`;
 const MARKED_FINDING = (f: string) =>
   `CASE ${f}.detector
      WHEN 'exposed_read' THEN EXISTS (SELECT 1 FROM supahound.public_tables t
        WHERE t.tenant_id = ${f}.tenant_id AND t.project_id = ${f}.project_id AND t.table_name = ${f}.evidence->>'table')
      WHEN 'service_role_misuse' THEN ${f}.signals <@ ARRAY['non_hosting_network', 'new_network'] AND EXISTS (SELECT 1 FROM supahound.expected_networks e
        WHERE e.tenant_id = ${f}.tenant_id AND e.project_id = ${f}.project_id AND e.network = ${f}.evidence->>'network')
+     WHEN 'rpc_exposure' THEN NOT 'rpc_burst' = ANY (${f}.signals) AND ${LIVE_MARK(f, FUNCTION_KINDS(f), `${f}.evidence->>'function'`)}
+     WHEN 'storage_listing' THEN NOT 'list_burst' = ANY (${f}.signals) AND ${LIVE_MARK(f, "'bucket'", `${f}.evidence->>'bucket'`)}
      ELSE false END`;
 export const IS_NORMAL =
   `(EXISTS (SELECT 1 FROM supahound.findings nf WHERE nf.tenant_id = i.tenant_id AND nf.incident_id = i.id)

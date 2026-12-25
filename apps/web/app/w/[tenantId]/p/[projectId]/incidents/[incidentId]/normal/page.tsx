@@ -59,7 +59,14 @@ export default async function MarkNormal({ params }: { params: Promise<{ tenantI
         <Why>
           {i.status === "normal" ? (
             <>Everything in this incident is already marked normal. <Link href={projectPath(tenant, p.id, "normal")} className="underline">Review the marks</Link></>
-          ) : "Nothing in this incident can be marked normal. Supahound marks one named network or table, and it found none here."}
+          ) : i.signals.includes("rpc_burst") ? (
+            <>
+              A burst of calls always alerts, so this can&apos;t be marked normal. If your app calls the function this often, raise the limit on{" "}
+              <Link href={projectPath(tenant, p.id, "notifications")} className="underline">Notifications</Link>.
+            </>
+          ) : i.signals.includes("list_burst") ? (
+            "Someone listed a storage bucket many times in a short while. That always alerts, so it can't be marked normal."
+          ) : "Nothing in this incident can be marked normal. Supahound marks one named network, table, function or bucket, and it found none here."}
         </Why>
       ) : !canMarkNormal(d.projectRole) ? (
         <Why>
@@ -76,6 +83,7 @@ export default async function MarkNormal({ params }: { params: Promise<{ tenantI
                 <dl className="mt-3 space-y-2 text-sm text-slate-700">
                   <div><dt className="font-medium text-slate-950">Goes quiet</dt><dd>{text.quiet}</dd></div>
                   <div><dt className="font-medium text-slate-950">Still alerts</dt><dd>{text.still}</dd></div>
+                  <div><dt className="font-medium text-slate-950">How long</dt><dd>{text.lasts}</dd></div>
                 </dl>
                 <form action={markNormalAction} className="mt-4">
                   <input type="hidden" name="tenantId" value={tenant} />
@@ -92,7 +100,7 @@ export default async function MarkNormal({ params }: { params: Promise<{ tenantI
         </ul>
       )}
       {causes.length > 0 && never === null && canMarkNormal(d.projectRole) && (
-        <p className="text-sm text-slate-600">It stays quiet until an owner or admin removes the mark. Everyone on the project gets an email about it.</p>
+        <p className="text-sm text-slate-600">An owner or admin can remove a mark at any time. Everyone on the project gets an email about it.</p>
       )}
     </Shell>
   );

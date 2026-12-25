@@ -41,16 +41,19 @@ export interface NormalEmailInput {
   projectName: string;
   cause: CauseText;
   by: string | null;
+  // True when a mark was kept for longer, not made.
+  kept?: boolean;
   listUrl: string;
 }
 
 export function renderNormalEmail(input: NormalEmailInput): RenderedEmail {
   const project = cleanText(input.projectName, 120);
   const label = cleanText(input.cause.label, 120);
-  return render(`Marked normal: ${label} on ${project}`, [
-    `${input.by ?? "Someone on the project"} marked ${label} normal for ${project}.`,
-    `No longer alerts: ${input.cause.quiet}`,
-    `Still alerts: ${input.cause.still}`,
+  return render(`${input.kept ? "Kept" : "Marked"} normal: ${label} on ${project}`, [
+    `${input.by ?? "Someone on the project"} ${input.kept ? "kept" : "marked"} ${label} normal for ${project}.`,
+    `No longer alerts: ${cleanText(input.cause.quiet, 400)}`,
+    `Still alerts: ${cleanText(input.cause.still, 400)}`,
+    `How long: ${input.cause.lasts}`,
     "Not normal? An owner or admin can remove the mark.",
   ], "Review what is marked normal", input.listUrl);
 }

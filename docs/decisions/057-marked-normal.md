@@ -2,6 +2,8 @@
 
 Date: 2026-12-26 · Issue #223 · Builds on 045 (public tables), 050 (expected networks), 052 ("I fixed this")
 
+Amended by 058: functions and buckets can be marked too, for 90 days.
+
 ## Context
 
 Some alerts are right and still unwanted: a server on an unusual network, a price list anyone may read.
@@ -44,5 +46,5 @@ The incident also stayed open after the mark, so it still looked unanswered.
 
 - No migration. Marks made before this change count at once: open incidents they fully cover read as
   "Marked normal".
-- Marks have no end date yet, and functions and storage buckets can't be marked yet. #223 leaves both out.
+- Network and table marks have no end date. #223 left functions and buckets out; decision 058 adds them.
 - The Posture and Notifications pages no longer list marks; they link to the one list.

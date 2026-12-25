@@ -9,7 +9,7 @@
 | [TESTING.md](TESTING.md) | Test tiers, commands, E2E stack, UAT catalogue, mutation checks |
 | [self-hosting.md](self-hosting.md) | Run Supahound on your own Supabase and Cloudflare accounts: every key, step and limit (alpha) |
 | [WORKFLOW.md](WORKFLOW.md) | Issue → branch → PR → develop → main; labels, automation, rules |
-| [features/marked-normal.md](features/marked-normal.md) | "This is normal for my app" (#223): one confirm page and one list for expected networks and public tables, the "Marked normal" status, who is told |
+| [features/marked-normal.md](features/marked-normal.md) | "This is normal for my app" (#223, #230): one confirm page and one list for networks, tables, functions and buckets, the 90-day end, the "Marked normal" status, who is told |
 | [features/expected-networks.md](features/expected-networks.md) | Detector 4 without an ASN (#184, #185): platform names, one incident per network, no repeat email within 7 days, Owners and Admins mark expected networks, network memory by name, tests |
 | [features/scan-domains.md](features/scan-domains.md) | Security scan domains per project (#100): one project per verified domain, attach and detach by Owners and Admins, the Security scan tab, RLS on the scan tables, tests |
 | [features/project-removal-grace.md](features/project-removal-grace.md) | Project removal with a grace period (decision 042): active until the period ends, deleted 7 days later unless kept; Keep project, re-pick, portal cancel by webhook, the data job, tests |
@@ -82,3 +82,4 @@
 | [decisions/050-expected-callers.md](decisions/050-expected-callers.md) | Service-role alerts without an ASN: platform names are hosting, the actor keys on the network name, a repeat within 7 days of a sent email does not email again, Owners and Admins mark expected networks (#184) |
 | [decisions/052-incident-fixed.md](decisions/052-incident-fixed.md) | "I fixed this" closes one incident and silences nothing; the same cause again is a new incident that emails inside the repeat window; the email link works without sign-in, once, on Confirm; a repeat must cover the same tables (amends 050; #211) |
 | [decisions/057-marked-normal.md](decisions/057-marked-normal.md) | "This is normal for my app" marks one named network or table, behind sign-in, tells everyone, and is never offered for a leaked key or a critical incident (#223) |
+| [decisions/058-marks-that-end.md](decisions/058-marks-that-end.md) | Functions and buckets can be marked normal for 90 days; bursts still alert; "Still normal?" email a week before the end (#230) |

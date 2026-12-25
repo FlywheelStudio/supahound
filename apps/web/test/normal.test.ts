@@ -3,7 +3,7 @@ import { projectId, tenantId } from "@supahound/core/tenancy/scope";
 import { describe, expect, it } from "vitest";
 import { renderNormalEmail } from "../lib/email/markNotice";
 import { markNormalPath } from "../lib/nav";
-import { canMarkNormal, causeText, handleMarkNormal, handleRemoveNormal, normalNoticeFrom } from "../lib/normal";
+import { canMarkNormal, causeText, handleKeepNormal, handleMarkNormal, handleRemoveNormal, normalNoticeFrom } from "../lib/normal";
 
 // "This is normal for my app" (issue #223, decision 057), over the marks of decisions 045 and 050.
 
@@ -35,6 +35,21 @@ describe("marking normal", () => {
     expect(await handleRemoveNormal(T, P, NET, { apply: async () => null })).toBe(`${LIST}?normal=role`);
   });
 
+  it("keeps a mark that ends, and tells the project only when it did", async () => {
+    const told: unknown[] = [];
+    const announce = async (c: unknown) => { told.push(c); };
+    const fn = { kind: "function", name: "total" } as const;
+    expect(await handleKeepNormal(T, P, fn, { apply: async () => false, announce })).toBe(`${LIST}?normal=not_marked`);
+    expect(await handleKeepNormal(T, P, fn, { apply: async () => null, announce })).toBe(`${LIST}?normal=role`);
+    expect(await handleKeepNormal(T, P, { kind: "function", name: "Total()" }, { apply: async () => { throw new Error("called"); }, announce })).toBe(`${LIST}?normal=invalid`);
+    expect(told).toEqual([]);
+    expect(await handleKeepNormal(T, P, fn, { apply: async () => true, announce })).toBe(`${LIST}?normal=kept`);
+    expect(told).toEqual([fn]);
+    const m = renderNormalEmail({ projectName: "Shop", cause: causeText(fn), by: null, kept: true, listUrl: "https://app.supahound.test/" });
+    expect(m.subject).toBe("Kept normal: public.total() on Shop");
+    expect(m.text).toContain("How long: 90 days.");
+  });
+
   it("refuses an unknown kind or a name no detector stores, before any database call", async () => {
     const apply = async () => { throw new Error("called"); };
     const announce = apply;
@@ -57,6 +72,9 @@ describe("marking normal", () => {
   it("says for each kind what goes quiet and what still alerts", () => {
     expect(causeText(NET).still).toContain("in a browser");
     expect(causeText(TABLE).label).toBe("public.prices");
+    expect([NET, TABLE].map((c) => causeText(c).lasts)).toEqual(Array(2).fill("Until an owner or admin removes the mark."));
+    for (const kind of ["function", "user_function", "bucket"] as const) expect(causeText({ kind, name: "x" }).lasts).toContain("90 days");
+    expect(causeText({ kind: "user_function", name: "total" }).still).toContain("Signed-out visitors calling it");
     expect(causeText(TABLE).still).toContain("change this one");
     expect(markNormalPath(T, P, "i")).toBe(`/w/${T}/p/${P}/incidents/i/normal`);
   });

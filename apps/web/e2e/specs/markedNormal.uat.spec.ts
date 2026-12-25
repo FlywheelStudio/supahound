@@ -151,4 +151,56 @@ test.describe("UAT: marked normal", () => {
     await expect(page.getByRole("main")).toContainText("Critical incidents can't be marked normal from here");
     await expect(page.getByRole("button", { name: /^Confirm/ })).toHaveCount(0);
   });
+
+  test("UAT-W63 a function is marked normal for 90 days; near its end an owner keeps it and a viewer cannot", async ({ page, browser }) => {
+    const email = uniqueEmail("w63");
+    await signIn(page, email);
+    await page.getByLabel("Workspace name").fill("w63 Co");
+    await createPaidWorkspace(page);
+    const tenant = tenantFromUrl(page);
+    await pollPickedProject(tenant, "Api", []);
+    const [{ id: project }] = await adminQuery<{ id: string }>("SELECT id FROM supahound.projects WHERE tenant_id = $1", [tenant]) as [{ id: string }];
+    const incident = await seedServiceRoleIncident(tenant, project);
+    // The same incident, but about calls to an exposed function.
+    await adminQuery("UPDATE supahound.incidents SET detectors = '{rpc_exposure}', signals = '{definer_rpc_call}', severity = 'medium', actor = 'anon:asn:unknown' WHERE id = $1", [incident]);
+    await adminQuery(
+      `UPDATE supahound.findings SET detector = 'rpc_exposure', signals = '{definer_rpc_call}', severity = 'medium', evidence = '{"function": "total", "role": "anon"}'
+       WHERE incident_id = $1`, [incident]);
+    const listUrl = `/w/${tenant}/p/${project}/settings/normal`;
+    const days = async () => (await adminQuery<{ d: number }>("SELECT round(extract(epoch FROM ends_at - now()) / 86400)::int AS d FROM supahound.normal_marks WHERE tenant_id = $1", [tenant])).map((r) => r.d);
+
+    await page.goto(`/w/${tenant}/p/${project}/incidents/${incident}/normal`);
+    await expect(page.getByRole("heading", { name: "Is the function public.total() meant to be called by anyone?" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "What to mark normal" })).toContainText("90 days");
+    await settled(page);
+    await page.getByRole("button", { name: "Confirm: public.total() is normal" }).click();
+    await expect(page).toHaveURL(`${listUrl}?normal=marked`);
+    expect(await days()).toEqual([90]);
+
+    await adminQuery("UPDATE supahound.normal_marks SET marked_at = now() - interval '85 days', ends_at = now() + interval '5 days' WHERE tenant_id = $1", [tenant]);
+    await page.goto(listUrl);
+    const keep = page.getByRole("button", { name: "Keep public.total()" });
+    const ownerForm = await page.locator("form", { has: keep }).evaluate((f) => f.outerHTML);
+    const viewer = await browser.newPage();
+    const viewerEmail = uniqueEmail("w63-viewer");
+    await signIn(viewer, viewerEmail);
+    await addViewer(tenant, await userIdFor(viewerEmail));
+    await viewer.goto(listUrl);
+    await expect(viewer.getByRole("list", { name: "Marked normal" })).toContainText("Ends ");
+    await expect(viewer.getByRole("button", { name: /Keep|Remove/ })).toHaveCount(0);
+    await settled(viewer);
+    await viewer.evaluate((html) => {
+      document.body.insertAdjacentHTML("beforeend", html);
+      (document.body.lastElementChild as HTMLFormElement).requestSubmit();
+    }, ownerForm);
+    await expect(viewer).toHaveURL(/normal=role/);
+    await viewer.close();
+    expect(await days()).toEqual([5]);
+
+    await settled(page);
+    await keep.click();
+    await expect(page).toHaveURL(`${listUrl}?normal=kept`);
+    expect(await days()).toEqual([90]);
+    expect((await lastMailTo(email, /^Kept normal: public\.total\(\) on Api$/)).text).toContain(`${email} kept public.total() normal for Api.`);
+  });
 });

@@ -218,6 +218,7 @@ Scenario IDs are stable. Add new ones at the end. Use the "UAT scenario" issue t
 | UAT-W60 | An owner marks an incident fixed on its page, undoes it and marks it again; it leaves the open list; the same attack opens a new incident marked "Came back", linked both ways, and emails; a viewer gets no button and a replayed owner form is refused (`incidentFixed.uat.spec.ts`, decision 052) |
 | UAT-W61 | The alert email's link works in a browser with no session: opening it changes nothing, Confirm closes that one incident once and signs nobody in; everyone on the project is emailed; after Undo the used link is refused; a viewer's email has no link; a made-up link names no project |
 | UAT-W62 | A signed-out owner who opens the confirm page signs in and lands on it; a leaked key and a critical incident explain why they can't be marked and offer no Confirm (`markedNormal.uat.spec.ts`, decision 057) |
+| UAT-W63 | An owner marks a function normal for 90 days from its incident; near the end they keep it for 90 more and everyone is emailed; a viewer sees the end date, gets no buttons, and a replayed owner form is refused (`markedNormal.uat.spec.ts`, decision 058) |
 
 ### Billing (automated, `apps/web/e2e/specs/billing.uat.spec.ts` and `projectBilling.uat.spec.ts`, decisions 028 and 041)
 
@@ -522,5 +523,21 @@ Stripe is the fake in `apps/web/e2e/support/fakeStripe.ts`, reached through the 
 | A marked cause is not offered again (#223) | `incidentCauses` ignores marks | 1 test fails |
 | The list holds one project (#223) | `listNormalMarks` ignores the project | 1 test fails |
 | Only a new mark is announced (#223) | `handleMarkNormal` always announces | 1 web unit test fails |
+| A burst of calls or listings is never covered (#230) | `MARKED_FINDING` ignores `rpc_burst`, or `list_burst` | 1 test fails each |
+| A signed-in mark never covers signed-out calls (#230) | `FUNCTION_KINDS` always includes `user_function` | 2 tests fail |
+| A mark ends (#230) | `LIVE_MARK` ignores `ends_at` | 2 tests fail |
+| An ended mark is not listed (#230) | `listNormalMarks` ignores `ends_at` | 1 test fails |
+| An ended mark can be made again (#230) | `markEnding` never replaces a row | 1 test fails |
+| Keep never revives an ended mark (#230) | `renewNormal` ignores `ends_at` | 1 test fails |
+| A burst is not offered (#230) | `incidentCauses` ignores `rpc_burst` | 1 test fails |
+| Editors and Viewers cannot mark, keep or remove (#230) | The policies allow `editor` | 2 tests fail |
+| A mark carries the signed-in user's own name (#230) | The policies drop the `marked_by` check | 1 test fails |
+| The database caps a mark at 90 days (#230) | The CHECK is dropped | 1 test fails |
+| One reminder per mark (#230) | `claimEndingMarks` ignores `reminded_at` | 3 tests fail |
+| No reminder before the last week (#230) | `claimEndingMarks` ignores `ends_at` | 1 test fails |
+| Only Owners and Admins are reminded (#230) | `sendMarkReminders` ignores `mayMark` | 3 tests fail |
+| A reminder nobody got is tried again (#230) | The marks are not released | 2 tests fail |
+| No reminder for a paused project (#230) | `claimEndingMarks` ignores `paused` | 1 test fails |
+| The data job deletes ended marks (#230) | `applyRetention` keeps them | 1 test fails |
 
 Older mutation checks (RLS, vault, OAuth, ZDR guard, windows) are listed in each WIP doc's build log.
