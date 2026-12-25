@@ -110,17 +110,20 @@ export default async function Billing({
     <>
       <h1 className="mb-8 text-2xl font-semibold">Billing</h1>
 
-      {error && <p role="alert" className="mb-6 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</p>}
+      {error && query.error === "canceled" && <p role="status" className="mb-6 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">{error} You can add one when you are ready.</p>}
+      {error && query.error !== "canceled" && <p role="alert" className="mb-6 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</p>}
 
-      <section aria-label="Prices" className="mb-6 grid gap-3 sm:grid-cols-3">
-        {TIER_TABLE.map((t) => (
-          <div key={t.name} className="rounded-md border border-slate-200 bg-white p-4">
-            <h2 className="font-semibold">{t.name}</h2>
-            <p className="text-sm font-medium">{t.price}</p>
-            <p className="mt-1 text-xs text-slate-600">{t.detail}</p>
-          </div>
-        ))}
-      </section>
+      {access !== "blocked" && (
+        <section aria-label="Prices" className="mb-6 grid gap-3 sm:grid-cols-3">
+          {TIER_TABLE.map((t) => (
+            <div key={t.name} className="rounded-md border border-slate-200 bg-white p-4">
+              <h2 className="font-semibold">{t.name}</h2>
+              <p className="text-sm font-medium">{t.price}</p>
+              <p className="mt-1 text-xs text-slate-600">{t.detail}</p>
+            </div>
+          ))}
+        </section>
+      )}
 
       {billing.exempt ? (
         <section aria-label="Complimentary workspace" className="rounded-md border border-slate-200 bg-white p-6">
@@ -231,7 +234,15 @@ export default async function Billing({
             Every Supahound workspace needs a card that your bank confirms. Stripe handles the card; Supahound never sees
             the number.
           </p>
-          <p id="billing-terms" className="mt-4 rounded-md bg-slate-50 p-3 text-sm text-slate-700">{termsText(trial)}</p>
+          <dl aria-label="What it costs" className="mt-4 grid grid-cols-[7rem_1fr] gap-y-2 text-sm">
+            <dt className="text-slate-500">Today</dt>
+            <dd>{trial ? "Nothing. A $1 hold confirms the card and is released at once." : "The first month of each project you watch."}</dd>
+            <dt className="text-slate-500">{trial ? `After ${TRIAL_DAYS} days` : "Each month"}</dt>
+            <dd>{PRICE_LABEL.starter} a month for each project you watch, or {PRICE_LABEL.pro} above 1 million requests in 30 days.</dd>
+            <dt className="text-slate-500">Cancel</dt>
+            <dd>Any time, from this page.</dd>
+          </dl>
+          <p id="billing-terms" className="mt-4 rounded-md bg-slate-50 p-3 text-xs text-slate-600">{termsText(trial)}</p>
           <form action={startCheckoutAction} className="mt-6 flex flex-col gap-4">
             <input type="hidden" name="tenantId" value={tenant} />
             <label className="flex gap-3 text-sm">
@@ -278,7 +289,17 @@ export default async function Billing({
 
   // Before a card is validated every other page sends the user back here, so the sidebar would
   // only bounce; the page stands alone until then.
-  if (access === "blocked") return <main className="mx-auto max-w-2xl px-6 py-10">{content}</main>;
+  if (access === "blocked") {
+    return (
+      <main className="mx-auto max-w-2xl px-6 py-10">
+        {content}
+        <form action="/auth/signout" method="post" className="mt-6 flex flex-wrap gap-x-3 text-sm text-slate-500">
+          <span>Signed in as {user.email}</span>
+          <button className="underline underline-offset-2">Sign out</button>
+        </form>
+      </main>
+    );
+  }
   return (
     <Shell tenant={tenant} role={role} projects={data.projects} tiers={tiers} billingOn active={{ kind: "workspace", page: "billing" }}>
       <div className="max-w-2xl">{content}</div>

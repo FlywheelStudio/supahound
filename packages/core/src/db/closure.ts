@@ -123,6 +123,8 @@ export async function purgeHistory(tx: TenantTx, now: Date): Promise<boolean> {
   await tx.query("DELETE FROM supahound.projects WHERE tenant_id = $1", [tx.tenantId]);
   await tx.query("DELETE FROM supahound.oauth_states WHERE tenant_id = $1", [tx.tenantId]);
   await tx.query("DELETE FROM supahound.scans WHERE tenant_id = $1", [tx.tenantId]);
+  // The sign-up answers (decision 053).
+  await tx.query("DELETE FROM supahound.signup_answers WHERE tenant_id = $1", [tx.tenantId]);
   // Security events are logs, not the record (decision 044).
   await tx.query("DELETE FROM supahound.security_events WHERE tenant_id = $1", [tx.tenantId]);
   return true;

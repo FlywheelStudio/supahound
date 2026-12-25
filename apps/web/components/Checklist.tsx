@@ -16,10 +16,7 @@ export function Checklist({ steps }: { steps: Step[] }) {
               {s.done ? "✓" : i + 1}
             </span>
             <div>
-              <p className={`font-medium ${s.done ? "text-slate-500" : ""}`}>
-                {s.title}
-                {!s.available && !s.done && <span className="ml-2 text-xs font-normal text-slate-400">Coming next</span>}
-              </p>
+              <p className={`font-medium ${s.done ? "text-slate-500" : ""}`}>{s.title}</p>
               <p className="text-sm text-slate-600">{s.detail}</p>
             </div>
           </li>

@@ -61,6 +61,7 @@ project for it.
 | `SUPAHOUND_BILLING_EXEMPT_DOMAINS` | Your staff email domains, comma-separated; workspaces whose only owner uses one need no card (decision 029). Empty: none | web | var | no |
 | `SUPPORT_EMAIL`, `TERMS_URL`, `PRIVACY_URL` | Your own | web | var | no |
 | `SUPAHOUND_STAFF_ALERT_EMAIL` | Your operator address, or a comma-separated list. Emailed when polling stops or mostly fails (see [Heartbeat](#heartbeat)). Empty: off | both Workers, the same value | var or secret | no |
+| `SUPAHOUND_SIGNUP_QUESTIONS` | `on` asks three questions at sign-up (role, kind of business, company size) and saves them in `supahound.signup_answers`. Leave it `off` unless your privacy policy covers them | web |
 
 Without `AI_GATEWAY_API_KEY`, incident summaries use template text and no model is called. With
 it, every call asks for zero data retention (decision 005), which needs a Vercel Pro or

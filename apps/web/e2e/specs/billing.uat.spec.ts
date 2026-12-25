@@ -2,7 +2,7 @@ import { newState } from "@supahound/core/supabase/oauth";
 import { tenantId } from "@supahound/core/tenancy/scope";
 import { expect, test, type Page } from "@playwright/test";
 import { adminQuery } from "../support/seed";
-import { signIn, uniqueEmail } from "../support/session";
+import { signIn, submitWorkspace, uniqueEmail } from "../support/session";
 
 // UAT for billing with a validated card (decision 028, docs/TESTING.md UAT-B*). The real Worker
 // and Postgres; Stripe is the fake in support/fakeStripe.ts, reached through the real Stripe SDK.
@@ -15,7 +15,7 @@ const BILLING_URL = /\/w\/([0-9a-f-]{36})\/billing(\?.*)?$/;
 async function newWorkspace(page: Page, tag: string): Promise<string> {
   await signIn(page, uniqueEmail(tag));
   await page.getByLabel("Workspace name").fill(`Billing ${tag}`);
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await submitWorkspace(page);
   await expect(page).toHaveURL(BILLING_URL);
   return BILLING_URL.exec(new URL(page.url()).pathname)![1]!;
 }
@@ -65,6 +65,9 @@ test.describe("UAT: a validated card before any use", () => {
   test("UAT-B1 a new workspace can open nothing but billing", async ({ page }) => {
     const tenant = await newWorkspace(page, "b1");
     await expect(page.getByRole("heading", { name: "Add a card to start your 7-day free trial" })).toBeVisible();
+    await expect(page.getByLabel("What it costs")).toContainText("$19.99 a month for each project");
+    await expect(page.getByText("Signed in as b1-")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
     for (const path of [`/w/${tenant}`, `/w/${tenant}/projects`]) {
       await page.goto(path);
       await expect(page, path).toHaveURL(new RegExp(`/w/${tenant}/billing$`));
@@ -133,7 +136,8 @@ test.describe("UAT: a validated card before any use", () => {
       await toCheckout(page);
       await page.getByRole("link", { name: link }).click();
       await expect(page).toHaveURL(new RegExp(`/w/${tenant}/billing\\?error=${card}$`));
-      await expect(page.getByRole("alert")).toContainText(text);
+      // Leaving Checkout is a choice, not an error.
+      await expect(page.getByRole(card === "canceled" ? "status" : "alert")).toContainText(text);
       const row = await billingRow(tenant);
       expect(row!.status).toBe("none");
       const state = await stripeState();
@@ -250,7 +254,9 @@ test.describe("UAT: a validated card before any use", () => {
     const email = staffEmail("b13");
     await signIn(page, email);
     await page.getByLabel("Workspace name").fill("Billing b13 staff");
-    await page.getByRole("button", { name: "Create workspace" }).click();
+    await submitWorkspace(page);
+    // The address passes the overview once on its way to billing, which grants the exemption.
+    await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
     await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}$/);
     const tenant = /\/w\/([0-9a-f-]{36})$/.exec(new URL(page.url()).pathname)![1]!;
     await page.goto(`/w/${tenant}/projects`);
