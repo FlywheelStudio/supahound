@@ -165,6 +165,28 @@ describe.skipIf(pgInfo === null)("people and roles per project", () => {
       for (const who of [u.editor, u.admin, u.owner]) expect(await setAlerts(who, p1)).toBe(true);
     });
 
+    it("lets only the project's owners and admins turn alert emails off, and audits every change (#237)", async () => {
+      const set = (who: UserId, level: "off" | "low" | "critical") => as(who, A, (tx) => repo.setEmailAlerts(tx, p1, level, who));
+      const level = () => sys(A, async (tx) => (await repo.getProject(tx, p1))!.emailAlerts);
+      await set(u.owner, "low");
+      await db.admin.query("DELETE FROM supahound.audit_log WHERE tenant_id = $1 AND action = 'detection_setting'", [A]);
+      await expect(set(u.editor, "off")).rejects.toThrow(/may turn alert emails off/);
+      expect(await set(u.viewer, "off")).toBe(false);
+      expect(await level()).toBe("low");
+      expect(await set(u.editor, "critical")).toBe(true);
+      expect(await set(u.admin, "off")).toBe(true);
+      expect(await set(u.admin, "off")).toBe(true);
+      expect(await level()).toBe("off");
+      // An Editor may turn them back on.
+      expect(await set(u.editor, "low")).toBe(true);
+      const audit = await db.admin.query("SELECT detail FROM supahound.audit_log WHERE tenant_id = $1 AND action = 'detection_setting' ORDER BY created_at", [A]);
+      expect(audit.rows.map((r) => r.detail)).toEqual([
+        { setting: "email_alerts", from: "low", to: "critical", by: u.editor },
+        { setting: "email_alerts", from: "critical", to: "off", by: u.admin },
+        { setting: "email_alerts", from: "off", to: "low", by: u.editor },
+      ]);
+    });
+
     it("lets the project's Owner and workspace owners and admins remove a project, and nobody else", async () => {
       const p3 = await addProject(A, "Disposable", "eeeeeeeeeeeeeeeeeeee");
       await grant(A, p3, u.editor, "editor");

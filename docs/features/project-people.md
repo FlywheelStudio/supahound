@@ -13,7 +13,7 @@ only the projects they have a role on: in the dropdown, on the overview, and by 
 | Action | Owner | Admin | Editor | Viewer |
 | --- | --- | --- | --- | --- |
 | See the project, its incidents, settings and people | Yes | Yes | Yes | Yes |
-| Change project settings (email alert threshold) | Yes | Yes | Yes | No |
+| Change project settings (email alert threshold) | Yes | Yes | Yes, except "Off" (decision 059) | No |
 | Invite, resend, cancel; change roles; remove people | Yes | Yes, not Owners | No | No |
 | Grant, change or remove the Owner role | Yes | No | No | No |
 | Remove the project | Yes | Workspace admins only | No | No |

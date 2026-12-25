@@ -19,11 +19,13 @@ export const ROLE_HELP: Record<ProjectRole, string> = {
 
 // The role matrix (decision 036). Workspace-level actions (connect Supabase, add projects,
 // billing) keep the workspace role and are not here.
-export type ProjectAction = "view" | "edit_settings" | "manage_people" | "manage_owners" | "link_domains" | "mark_public" | "mark_expected";
+export type ProjectAction = "view" | "edit_settings" | "alerts_off" | "manage_people" | "manage_owners" | "link_domains" | "mark_public" | "mark_expected";
 
 const MATRIX: Record<ProjectAction, readonly ProjectRole[]> = {
   view: ["owner", "admin", "editor", "viewer"],
   edit_settings: ["owner", "admin", "editor"],
+  // Turn the project's alert emails off altogether (decision 059).
+  alerts_off: ["owner", "admin"],
   manage_people: ["owner", "admin"],
   manage_owners: ["owner"],
   // Attach or detach a verified scan domain (issue #100, decision 040).

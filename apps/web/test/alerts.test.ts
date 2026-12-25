@@ -1,6 +1,6 @@
 import { projectId, tenantId } from "@supahound/core/tenancy/scope";
 import { describe, expect, it } from "vitest";
-import { ALERT_LEVEL_LABEL, handleAlertSetting } from "../lib/alerts";
+import { ALERT_LEVEL_LABEL, canSetAlerts, handleAlertSetting } from "../lib/alerts";
 
 const T = tenantId("aaaaaaaa-0000-4000-8000-000000000001");
 const P = projectId("bbbbbbbb-0000-4000-8000-000000000002");
@@ -31,7 +31,16 @@ describe("email alert threshold setting", () => {
 
   it("refuses viewers", async () => {
     const d = deps("viewer");
-    expect(await handleAlertSetting(T, P, "off", d.deps)).toBe(`${SETTINGS}?error=alerts_role`);
+    expect(await handleAlertSetting(T, P, "high", d.deps)).toBe(`${SETTINGS}?error=alerts_role`);
+  });
+
+  it("lets only owners and admins turn emails off; editors keep every other level", async () => {
+    const may = (level: "off" | "critical") => (["owner", "admin", "editor", "viewer"] as const).filter((r) => canSetAlerts(r, level));
+    expect(may("off")).toEqual(["owner", "admin"]);
+    expect(may("critical")).toEqual(["owner", "admin", "editor"]);
+    expect(canSetAlerts(null, "low")).toBe(false);
+    const d = { apply: async () => ({ allowed: false, updated: false }) };
+    expect(await handleAlertSetting(T, P, "off", d)).toBe(`${SETTINGS}?error=alerts_off_role`);
   });
 
   it("rejects a level that is not on the list, before any database call", async () => {

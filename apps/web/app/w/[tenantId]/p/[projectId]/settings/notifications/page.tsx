@@ -5,7 +5,7 @@ import {
   BURST_RANGE_TEXT, canMarkExpected, canSetBurst, expectedNoticeFrom, savedBurstFrom,
 } from "../../../../../../../lib/detectionSettings";
 import { ComingSoon, Notice, Shell } from "../../../../../../../components/Shell";
-import { ALERT_LEVEL_LABEL } from "../../../../../../../lib/alerts";
+import { ALERT_LEVEL_LABEL, canSetAlerts } from "../../../../../../../lib/alerts";
 import { mode } from "../../../../../../../lib/billing";
 import { utc } from "../../../../../../../lib/nav";
 import { can } from "../../../../../../../lib/people";
@@ -18,6 +18,7 @@ import { setEmailAlertsAction, setRpcBurstAction, unmarkExpectedNetworkAction } 
 
 const ERRORS: Record<string, string> = {
   alerts_role: "Only the project's owners, admins and editors can change email alerts.",
+  alerts_off_role: "Only the project's owners and admins can turn email alerts off.",
   alerts_level: "Pick an email alert level from the list.",
   burst_role: "Only the project's owners, admins and editors can change the RPC burst threshold.",
   burst_range: `Enter a whole number of calls from ${BURST_RANGE_TEXT}.`,
@@ -60,11 +61,12 @@ export default async function ProjectNotifications({
             <input type="hidden" name="projectId" value={p.id} />
             <label htmlFor="email-alerts" className="text-slate-700">Send email for</label>
             <select id="email-alerts" name="level" defaultValue={p.emailAlerts} aria-label={`Email alerts for ${p.name}`} className="rounded-md border border-slate-300 bg-white px-2 py-1.5">
-              {ALERT_LEVELS.map((l) => (
+              {ALERT_LEVELS.filter((l) => l === p.emailAlerts || canSetAlerts(d.projectRole, l)).map((l) => (
                 <option key={l} value={l}>{ALERT_LEVEL_LABEL[l]}</option>
               ))}
             </select>
             <button className="rounded-md bg-slate-950 px-4 py-1.5 font-medium text-white hover:bg-slate-800">Save</button>
+            {!canSetAlerts(d.projectRole, "off") && <p className="w-full text-slate-600">Only the project&apos;s owners and admins can turn email alerts off.</p>}
           </form>
         ) : (
           <p className="text-sm">

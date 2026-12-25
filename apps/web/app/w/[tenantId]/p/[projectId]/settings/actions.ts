@@ -5,18 +5,17 @@ import { setEmailAlerts } from "@supahound/core/db/repo";
 import { linkDomain, unlinkDomain } from "@supahound/core/db/scanDomains";
 import type { ProjectId, TenantId } from "@supahound/core/tenancy/scope";
 import { redirect } from "next/navigation";
-import { handleAlertSetting } from "../../../../../../lib/alerts";
+import { canSetAlerts, handleAlertSetting } from "../../../../../../lib/alerts";
 import { withPool } from "../../../../../../lib/db";
 import {
   canMarkExpected, canSetBurst, handleBurstSetting, handleMarkExpected, handleUnmarkExpected,
 } from "../../../../../../lib/detectionSettings";
-import { can } from "../../../../../../lib/people";
 import { paidProject, parseIds, projectActionError } from "../../../../../../lib/projectPage";
 import { canLinkDomains, handleLink, handleUnlink } from "../../../../../../lib/scanDomains";
 import { requireUser } from "../../../../../../lib/supabase";
 
 // The project's owners, admins and editors set which severities email the project's people
-// (decisions 030 and 036). The project role is checked in the same transaction as the write, and
+// (decisions 030 and 036); only owners and admins turn them off (decision 059). The project role is checked in the same transaction as the write, and
 // RLS refuses the update for any other role. Logic and tests: lib/alerts.ts.
 export async function setEmailAlertsAction(formData: FormData): Promise<void> {
   const user = await requireUser();
@@ -28,8 +27,8 @@ export async function setEmailAlertsAction(formData: FormData): Promise<void> {
     handleAlertSetting(tenant, project, formData.get("level"), {
       apply: (level) =>
         paidProject(pool, user.id, tenant, project, async (tx, role) => {
-          const allowed = can(role, "edit_settings");
-          return { allowed, updated: allowed ? await setEmailAlerts(tx, project, level) : false };
+          const allowed = canSetAlerts(role, level);
+          return { allowed, updated: allowed ? await setEmailAlerts(tx, project, level, user.id) : false };
         }),
     }),
   ).catch(projectActionError);

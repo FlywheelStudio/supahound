@@ -83,13 +83,29 @@ test.describe("UAT: incident alert email", () => {
     await member.evaluate((html) => {
       document.body.insertAdjacentHTML("beforeend", html);
       const form = document.body.lastElementChild as HTMLFormElement;
-      form.querySelector<HTMLInputElement>("select[name=level]")!.value = "off";
+      form.querySelector<HTMLInputElement>("select[name=level]")!.value = "critical";
       form.requestSubmit();
     }, ownerForm);
     await expect(member).toHaveURL(/error=alerts_role/);
     await expect(member.getByRole("status")).toHaveText(/Only the project's owners, admins and editors can change email alerts/);
     const level = await adminQuery<{ email_alerts: string }>("SELECT email_alerts FROM supahound.projects WHERE tenant_id = $1", [tenant]);
     expect(level).toEqual([{ email_alerts: "low" }]);
+
+    // As an Editor: every level but Off, which the server refuses in a replayed owner form (decision 059).
+    await adminQuery("UPDATE supahound.project_members SET role = 'editor' WHERE tenant_id = $1", [tenant]);
+    await member.goto(settings);
+    const editorSelect = member.getByLabel("Email alerts for Shop");
+    await expect(editorSelect.locator("option")).toHaveText(["Every incident", "Medium and above", "High and above", "Critical only"]);
+    await expect(member.getByText("Only the project's owners and admins can turn email alerts off.")).toBeVisible();
+    await settled(member);
+    await member.evaluate((html) => {
+      document.body.insertAdjacentHTML("beforeend", html);
+      const form = document.body.lastElementChild as HTMLFormElement;
+      form.querySelector<HTMLInputElement>("select[name=level]")!.value = "off";
+      form.requestSubmit();
+    }, ownerForm);
+    await expect(member).toHaveURL(/error=alerts_off_role/);
+    expect(await adminQuery("SELECT email_alerts FROM supahound.projects WHERE tenant_id = $1", [tenant])).toEqual([{ email_alerts: "low" }]);
     await member.close();
   });
 
