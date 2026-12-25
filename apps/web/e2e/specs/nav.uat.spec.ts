@@ -39,15 +39,15 @@ test.describe("UAT: project navigation", () => {
     await page.getByRole("main").getByRole("link", { name: "Api", exact: true }).first().click();
     await expect(page).toHaveURL(new RegExp(`/w/${tenant}/p/${ID}$`));
     await expect(page.getByRole("heading", { name: "Api", exact: true })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Project status" })).toContainText("Open incidents1");
-    await expect(page.getByRole("main").getByRole("listitem").filter({ hasText: "requests · last" })).toContainText(/critical|high|medium|low/);
+    await expect(page.getByRole("heading", { name: "Open incidents (1)" })).toBeVisible();
+    await expect(page.getByRole("main").getByRole("listitem").filter({ hasText: "Last active" })).toContainText(/critical|high|medium|low/);
     await expect(nav(page).getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
 
     await settled(page);
     await switchTo(page, "Shop");
     await expect(page).toHaveURL(`/w/${tenant}/p/${ids.Shop}`);
     await expect(page.getByRole("heading", { name: "Shop", exact: true })).toBeVisible();
-    await expect(page.getByRole("main")).toContainText("No open incidents.");
+    await expect(page.getByRole("main")).toContainText("No open incidents");
     // The menu closed after the switch.
     await expect(page.getByRole("list", { name: "Projects" })).toBeHidden();
 

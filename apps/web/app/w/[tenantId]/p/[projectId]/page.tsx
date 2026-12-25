@@ -1,13 +1,15 @@
-import { needsEnterprise, PRICE_LABEL } from "@supahound/core/billing/policy";
+import { hourlyActivity, incidentStats } from "@supahound/core/db/activity";
 import { getPostureScan, listPostureFindings } from "@supahound/core/db/posture";
-import { dashboardOnly } from "@supahound/core/alerts/email";
-import { alertRecipients, listOpenIncidents, pendingAlerts } from "@supahound/core/db/repo";
+import { dashboardOnly, detectorLabel } from "@supahound/core/alerts/email";
+import { alertRecipients, INCIDENT_HISTORY_DAYS, listOpenIncidents, pendingAlerts } from "@supahound/core/db/repo";
 import { publicTableSet } from "@supahound/core/db/detectionSettings";
 import { acceptedAsPublic, countBySeverity } from "@supahound/core/posture/findings";
 import { checkTitle } from "@supahound/core/posture/fix";
 import Link from "../../../../../components/NavLink";
+import { ActivityChart } from "../../../../../components/ActivityChart";
 import { MonitoringPanel } from "../../../../../components/MonitoringStatus";
 import { Notice, SeverityBadge, Shell } from "../../../../../components/Shell";
+import { activityView, agoText } from "../../../../../lib/activity";
 import { mode } from "../../../../../lib/billing";
 import { crossTenantNote } from "../../../../../lib/coverage";
 import { incidentPath, projectPath, utc } from "../../../../../lib/nav";
@@ -17,15 +19,15 @@ import { loadProjectPage } from "../../../../../lib/projectPage";
 import { removalSentence } from "../../../../../lib/removal";
 import { ALERT_DELAY_MS, projectStatus } from "../../../../../lib/status";
 
-// The project dashboard (issue #98): monitoring status (#212), usage and plan, posture (#11), open
-// incidents.
+// The project dashboard (issues #98 and #219), in the order an owner asks: is monitoring working
+// (#212), did anything happen, what was seen in the last 24 hours, what is exposed (#11), and the
+// last 30 days. The plan is on Plan & billing.
 
 function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
-    <div className="rounded-md border border-slate-200 bg-white p-4">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="mt-1 text-xl font-semibold">{value}</p>
-      {detail && <p className="mt-1 text-xs text-slate-500">{detail}</p>}
+    <div className="bg-white p-4">
+      <dt className="text-sm text-slate-600">{label}</dt>
+      <dd className="mt-1 text-xl font-semibold">{value}{detail && <span className="mt-1 block text-xs font-normal text-slate-500">{detail}</span>}</dd>
     </div>
   );
 }
@@ -37,11 +39,14 @@ export default async function ProjectDashboard({
   params: Promise<{ tenantId: string; projectId: string }>;
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
+  const now = new Date();
   const d = await loadProjectPage(params, async (tx, p) => ({
     incidents: await listOpenIncidents(tx, 5, p.id),
     scan: await getPostureScan(tx, p.id),
     posture: await listPostureFindings(tx, p.id),
     publicTables: await publicTableSet(tx, p.id),
+    hours: await hourlyActivity(tx, p.id, now),
+    stats: await incidentStats(tx, p.id, INCIDENT_HISTORY_DAYS, now),
     recipients: (await alertRecipients(tx, p.id)).length,
     waiting: (await pendingAlerts(tx, p.id)).filter((a) => a.alertedSeverity === null && !dashboardOnly(a)),
   }));
@@ -54,7 +59,6 @@ export default async function ProjectDashboard({
   const tier = d.tiers.find((t) => t.id === p.id);
   // The status panel already lists a check that cannot run; only "nothing to check" is left to say.
   const note = p.crossTenant === "no_owned_tables" ? crossTenantNote(p.crossTenant) : null;
-  const now = new Date();
   const status = projectStatus(p, now, billingOn);
 
   return (
@@ -82,26 +86,46 @@ export default async function ProjectDashboard({
         }}
       />
 
-      <section aria-label="Project status" className="mb-8 grid grid-cols-2 gap-3 md:grid-cols-3">
-        <Stat label="Open incidents" value={String(p.openIncidents)} />
-        <Stat
-          label="Requests, 30 days"
-          value={tier?.requests30d == null ? "—" : tier.requests30d.toLocaleString("en-US")}
-          detail={tier?.requests30d == null ? "Counted daily" : undefined}
-        />
-        {billingOn && tier && (
-          <Stat label="Plan" value={tier.tier === "pro" ? "Pro" : "Starter"} detail={`${PRICE_LABEL[tier.tier]} per month`} />
+      <section aria-labelledby="incidents-heading" className="mb-8">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 id="incidents-heading" className="font-semibold">Open incidents{p.openIncidents > 0 && ` (${p.openIncidents})`}</h2>
+          <Link href={projectPath(tenant, p.id, "incidents")} className="text-sm text-slate-600 hover:text-slate-950">All incidents</Link>
+        </div>
+        {(status.state === "not_monitoring" || status.state === "stopped") && status.checkedThrough && (
+          <p className="mb-3 text-sm font-medium text-red-700">Only covers activity up to {utc(status.checkedThrough)}.</p>
+        )}
+        {d.extra.incidents.length === 0 ? (
+          <div className="rounded-md border border-slate-200 bg-white p-4">
+            <p className="font-medium">{status.checkedThrough ? "No open incidents" : "No results yet"}</p>
+            <p className="mt-1 text-sm text-slate-700">
+              {!status.checkedThrough ? "Incidents show here once Supahound has checked this project's logs."
+                : `${d.extra.stats.lastSeenAt ? `The last one was active on ${utc(d.extra.stats.lastSeenAt)}.` : `There were none in the last ${INCIDENT_HISTORY_DAYS} days.`} Supahound looks for specific attack patterns, so this does not rule out every attack.`}
+            </p>
+          </div>
+        ) : (
+          <ul className="divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">
+            {d.extra.incidents.map((i) => (
+              <li key={i.id}>
+                <Link href={incidentPath(tenant, p.id, i.id)} className="block px-4 py-3 hover:bg-slate-50">
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <SeverityBadge severity={i.severity} />
+                    <span className="font-medium">{i.detectors.map(detectorLabel).join(" and ") || "Unusual activity"}</span>
+                  </span>
+                  {i.summary?.summary && <span className="mt-1 block text-sm text-slate-700">{i.summary.summary}</span>}
+                  <span className="mt-1 block text-sm text-slate-500">
+                    Last active <time dateTime={i.lastSeenAt.toISOString()} title={utc(i.lastSeenAt)}>{agoText(i.lastSeenAt, now)}</time> · {i.hits.toLocaleString("en-US")} requests
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 
-      {tier && needsEnterprise(tier.requests30d) && (
-        <p className="mb-6 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          This project sends more than 10 million requests a month. It stays on Pro, and we will contact you about Enterprise.
-        </p>
-      )}
-      {note && (
-        <p className="mb-6 rounded-md border border-slate-200 bg-white p-3 text-sm text-slate-700">{note.text}</p>
-      )}
+      <section aria-labelledby="activity-heading" className="mb-8">
+        <h2 id="activity-heading" className="mb-3 font-semibold">Last 24 hours</h2>
+        <ActivityChart view={activityView(d.extra.hours, p.monitoring.createdAt, now)} />
+      </section>
 
       <section aria-labelledby="posture-heading" className="mb-8">
         <div className="mb-3 flex items-center justify-between">
@@ -128,28 +152,20 @@ export default async function ProjectDashboard({
         </div>
       </section>
 
-      <section>
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-semibold">Open incidents</h2>
-          <Link href={projectPath(tenant, p.id, "incidents")} className="text-sm text-slate-600 hover:text-slate-950">All incidents</Link>
-        </div>
-        {d.extra.incidents.length === 0 ? (
-          <p className="text-slate-600">No open incidents.</p>
-        ) : (
-          <ul className="divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">
-            {d.extra.incidents.map((i) => (
-              <li key={i.id}>
-                <Link href={incidentPath(tenant, p.id, i.id)} className="block px-4 py-3 hover:bg-slate-50">
-                  <span className="flex flex-wrap items-center gap-3">
-                    <SeverityBadge severity={i.severity} />
-                    <span className="text-sm text-slate-500">{i.hits} requests · last {utc(i.lastSeenAt)}</span>
-                  </span>
-                  {i.summary?.summary && <span className="mt-1 block text-sm text-slate-700">{i.summary.summary}</span>}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+      {note && (
+        <p className="mb-6 rounded-md border border-slate-200 bg-white p-3 text-sm text-slate-700">{note.text}</p>
+      )}
+
+      <section aria-labelledby="month-heading">
+        <h2 id="month-heading" className="mb-3 font-semibold">Last 30 days</h2>
+        <dl className="grid gap-px overflow-hidden rounded-md border border-slate-200 bg-slate-200 sm:grid-cols-2">
+          <Stat
+            label="Requests seen"
+            value={tier?.requests30d == null ? "Not counted yet" : tier.requests30d.toLocaleString("en-US")}
+            detail={tier?.requests30d == null ? "Counted once a day" : undefined}
+          />
+          <Stat label="Incidents opened" value={d.extra.stats.opened.toLocaleString("en-US")} />
+        </dl>
       </section>
     </Shell>
   );

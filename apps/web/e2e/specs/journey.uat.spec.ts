@@ -36,7 +36,7 @@ test.describe("UAT: from email to a watched workspace", () => {
     await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Finish setup" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Connect Supabase" })).toBeVisible();
-    await expect(page.getByText("No open incidents.")).toBeVisible();
+    await expect(page.getByText("No open incidents")).toBeVisible();
 
     // A second visit to onboarding does not create a second workspace.
     await page.goto("/onboarding");
