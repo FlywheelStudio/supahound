@@ -36,7 +36,7 @@ export function renderFixedEmail(input: FixedEmailInput): RenderedEmail {
   ], "Open the incident", input.incidentUrl);
 }
 
-// Someone marked a cause normal (issue #223, decision 057).
+// Someone marked a cause normal (issue #223, decision 061).
 export interface NormalEmailInput {
   projectName: string;
   cause: CauseText;

@@ -3,7 +3,7 @@ import { lastMailTo } from "../support/mail";
 import { addViewer, adminQuery, pollPickedProject, userIdFor } from "../support/seed";
 import { createPaidWorkspace, settled, signIn, tenantFromUrl, uniqueEmail } from "../support/session";
 
-// UAT for "This is normal for my app" (issue #223, decision 057), with an expected network (decision
+// UAT for "This is normal for my app" (issue #223, decision 061), with an expected network (decision
 // 050): the confirm page, the Marked normal list, who may use them, and what stays impossible to
 // silence. Marking a table: UAT-W51 in posture.uat.spec.ts.
 

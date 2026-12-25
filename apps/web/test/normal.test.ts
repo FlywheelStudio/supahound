@@ -5,7 +5,7 @@ import { renderNormalEmail } from "../lib/email/markNotice";
 import { markNormalPath } from "../lib/nav";
 import { canMarkNormal, causeText, handleKeepNormal, handleMarkNormal, handleRemoveNormal, normalNoticeFrom } from "../lib/normal";
 
-// "This is normal for my app" (issue #223, decision 057), over the marks of decisions 045 and 050.
+// "This is normal for my app" (issue #223, decision 061), over the marks of decisions 045 and 050.
 
 const T = tenantId("aaaaaaaa-0000-4000-8000-000000000001");
 const P = projectId("bbbbbbbb-0000-4000-8000-000000000002");

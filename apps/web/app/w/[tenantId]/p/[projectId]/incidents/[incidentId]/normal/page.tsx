@@ -13,7 +13,7 @@ import { canMarkNormal, causeText } from "../../../../../../../../lib/normal";
 import { loadProjectPage } from "../../../../../../../../lib/projectPage";
 import { markNormalAction } from "../../../settings/normal/actions";
 
-// "This is normal for my app" for one incident (issue #223, decision 057). The alert email and the
+// "This is normal for my app" for one incident (issue #223, decision 061). The alert email and the
 // incident page link here. Opening it changes nothing. Each cause is marked on its own, after the page
 // says what goes quiet and what still alerts.
 

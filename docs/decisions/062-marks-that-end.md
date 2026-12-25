@@ -1,10 +1,10 @@
-# 058: Functions and buckets can be marked normal, for 90 days, without switching detection off
+# 062: Functions and buckets can be marked normal, for 90 days, without switching detection off
 
-Date: 2026-12-26 · Issue #230 · Builds on 045, 050 and 057
+Date: 2026-12-26 · Issue #230 · Builds on 045, 050 and 061
 
 ## Context
 
-Decision 057 gave networks and tables one "This is normal for my app". Calls to an exposed function and
+Decision 061 gave networks and tables one "This is normal for my app". Calls to an exposed function and
 signed-out listings of a storage bucket had no such answer. Marks for networks and tables also stay
 until removed, which is right for a server's network and less so for an open function: the app changes,
 and nobody remembers the mark.
@@ -31,7 +31,7 @@ and nobody remembers the mark.
 
 - **Give networks and tables an end date too.** Rejected: people set them expecting them to stay, and a
   server's network rarely stops being theirs.
-- **Keep from the email without signing in.** Rejected for the reason in 057: it silences future alerts.
+- **Keep from the email without signing in.** Rejected for the reason in 061: it silences future alerts.
 - **Renew by itself while the activity goes on.** Rejected: an attacker's activity would renew it.
 - **Move the two older tables into the new one.** Rejected: a data migration for no change in behaviour.
 

@@ -544,7 +544,7 @@ export interface IncidentCursor {
 }
 
 // What a person sees: "fixed" while an active mark stands (decision 052), "normal" while the project's
-// marks cover everything in it (decision 057), else the poller's status.
+// marks cover everything in it (decision 061), else the poller's status.
 export type IncidentStatus = "open" | "resolved" | "fixed" | "normal";
 
 export interface IncidentFix {
@@ -871,7 +871,7 @@ export async function markAlerted(tx: TenantTx, incidentId: string, severity: Se
 // Everyone with a role on the project and a known address, deduplicated (decision 036):
 // workspace owners and admins, and the project's own people. A person invited to one project
 // gets no email about another. `mayFix`: may mark its incidents fixed (decision 052). `mayMark`: may
-// mark something normal (decision 057).
+// mark something normal (decision 061).
 export interface AlertPerson {
   userId: string;
   email: string;

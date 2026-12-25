@@ -6,7 +6,7 @@ import { opsLog } from "../logging/opsLog.js";
 import type { TenantId } from "../tenancy/scope.js";
 import { cleanText, escapeHtml, type RenderedEmail } from "./email.js";
 
-// "Still normal?" (decision 058): one email per project, a week before its marks end, to the people who
+// "Still normal?" (decision 062): one email per project, a week before its marks end, to the people who
 // can keep them. Doing nothing is safe: the alerts come back.
 
 export function renderStillNormalEmail(input: { projectName: string; marks: EndingMarks["marks"]; listUrl: string }): RenderedEmail {

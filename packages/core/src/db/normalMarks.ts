@@ -8,9 +8,9 @@ import { FUNCTION_KINDS, LIVE_MARK } from "./fixSql.js";
 import { appendAudit } from "./repo.js";
 import type { TenantTx } from "./tenant.js";
 
-// "This is normal for my app" (issue #223, decision 057): one view over every kind of mark. Expected
+// "This is normal for my app" (issue #223, decision 061): one view over every kind of mark. Expected
 // networks (decision 050) and intentionally public tables (decision 045) have their own tables, silence
-// their detector and stay until removed. Functions and buckets (decision 058) are in normal_marks: they
+// their detector and stay until removed. Functions and buckets (decision 062) are in normal_marks: they
 // stop emails, not detection, and end after 90 days. A mark names one cause. There is no mark for a
 // detector, an incident or a whole project.
 
@@ -122,7 +122,7 @@ export function removeNormal(tx: TenantTx, project: ProjectId, cause: Cause, by:
   return cause.kind === "network" ? unmarkExpectedNetwork(tx, project, cause.name, by) : unmarkPublicTable(tx, project, cause.name, by);
 }
 
-// --- Marks that end (decision 058) --------------------------------------------------------------------
+// --- Marks that end (decision 062) --------------------------------------------------------------------
 
 const auditMark = (tx: TenantTx, project: ProjectId, change: "mark" | "renew" | "unmark", kind: EndingKind, name: string, by: string | null) =>
   appendAudit(tx, { projectId: project, action: "detection_setting", detail: { setting: "normal_mark", change, kind, name, by } });
