@@ -9,7 +9,7 @@ import { redirect } from "next/navigation";
 import type { Pool } from "pg";
 import { withPool } from "../../../../../../../lib/db";
 import { renderNormalEmail } from "../../../../../../../lib/email/markNotice";
-import { canMarkNormal, causeText, handleKeepNormal, handleMarkNormal, handleRemoveNormal, normalPath } from "../../../../../../../lib/normal";
+import { canMarkCause, canMarkNormal, causeText, handleKeepNormal, handleMarkNormal, handleRemoveNormal, normalPath } from "../../../../../../../lib/normal";
 import { paidProject, parseIds, projectActionError } from "../../../../../../../lib/projectPage";
 import { tellProject } from "../../../../../../../lib/tellProject";
 import { requireUser } from "../../../../../../../lib/supabase";
@@ -30,10 +30,10 @@ export async function markNormalAction(formData: FormData): Promise<void> {
   const user = await requireUser();
   const { tenant, project } = parseIds(String(formData.get("tenantId") ?? ""), String(formData.get("projectId") ?? ""));
   const path = await withPool((pool) =>
-    handleMarkNormal(tenant, project, { kind: formData.get("kind"), name: formData.get("name") }, {
+    handleMarkNormal(tenant, project, { kind: formData.get("kind"), name: formData.get("name"), userId: formData.get("userId"), incidentId: formData.get("incidentId") }, {
       apply: (cause) =>
         paidProject(pool, user.id, tenant, project, async (tx, role) =>
-          canMarkNormal(role) ? markNormal(tx, project, cause, user.id) : null),
+          canMarkCause(role, cause) ? markNormal(tx, project, cause, user.id) : null),
       announce: (cause) => announce(pool, tenant, project, cause, user.email, false),
     }),
   ).catch(projectActionError);
@@ -60,7 +60,7 @@ export async function keepNormalAction(formData: FormData): Promise<void> {
     handleKeepNormal(tenant, project, { kind: formData.get("kind"), name: formData.get("name") }, {
       apply: (cause) =>
         paidProject(pool, user.id, tenant, project, async (tx, role) =>
-          canMarkNormal(role) ? renewNormal(tx, project, cause, user.id) : null),
+          canMarkCause(role, cause) ? renewNormal(tx, project, cause, user.id) : null),
       announce: (cause) => announce(pool, tenant, project, cause, user.email, true),
     }),
   ).catch(projectActionError);

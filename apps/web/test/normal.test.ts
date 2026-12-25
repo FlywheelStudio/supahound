@@ -1,9 +1,10 @@
 import type { ProjectRole } from "@supahound/core/db/people";
+import { fingerprint } from "@supahound/core/detectors/finding";
 import { projectId, tenantId } from "@supahound/core/tenancy/scope";
 import { describe, expect, it } from "vitest";
 import { renderNormalEmail } from "../lib/email/markNotice";
 import { markNormalPath } from "../lib/nav";
-import { canMarkNormal, causeText, handleKeepNormal, handleMarkNormal, handleRemoveNormal, normalNoticeFrom } from "../lib/normal";
+import { canMarkCause, canMarkNormal, causeText, handleKeepNormal, handleMarkNormal, handleRemoveNormal, normalNoticeFrom } from "../lib/normal";
 
 // "This is normal for my app" (issue #223, decision 061), over the marks of decisions 045 and 050.
 
@@ -33,6 +34,27 @@ describe("marking normal", () => {
     expect(await handleRemoveNormal(T, P, NET, { apply: async () => true })).toBe(`${LIST}?normal=removed`);
     expect(await handleRemoveNormal(T, P, NET, { apply: async () => false })).toBe(`${LIST}?normal=not_marked`);
     expect(await handleRemoveNormal(T, P, NET, { apply: async () => null })).toBe(`${LIST}?normal=role`);
+  });
+
+  it("marks a person only for an owner who enters that person's user ID", async () => {
+    const ID = "11111111-1111-4111-8111-111111111111";
+    const person = { kind: "person_table", name: `${fingerprint(`user:${ID}`)}:orders` } as const;
+    expect(ROLES.filter((r) => canMarkCause(r, person))).toEqual(["owner"]);
+    expect(ROLES.filter((r) => canMarkCause(r, NET))).toEqual(["owner", "admin"]);
+    const told: unknown[] = [];
+    let applied = 0;
+    const deps = { apply: async () => { applied += 1; return "marked" as const; }, announce: async (c: unknown) => { told.push(c); } };
+    const incidentId = "cccccccc-0000-4000-8000-000000000003";
+    for (const userId of [undefined, null, "", " ", "22222222-2222-4222-8222-222222222222", person.name]) {
+      expect(await handleMarkNormal(T, P, { ...person, userId, incidentId }, deps)).toBe(`${markNormalPath(T, P, incidentId)}?normal=person`);
+      expect(await handleMarkNormal(T, P, { ...person, userId, incidentId: "//evil.test" }, deps)).toBe(`${LIST}?normal=person`);
+    }
+    expect([applied, told]).toEqual([0, []]);
+    expect(await handleMarkNormal(T, P, { ...person, userId: ` ${ID.toUpperCase()} ` }, deps)).toBe(`${LIST}?normal=marked`);
+    expect(await handleMarkNormal(T, P, { ...person, userId: ID }, { ...deps, apply: async () => null })).toBe(`${LIST}?normal=owner_role`);
+    const m = renderNormalEmail({ projectName: "Shop", cause: causeText(person), by: "ann@example.com", listUrl: "https://app.supahound.test/" });
+    expect(m.text).toContain(`marked User ${person.name.slice(0, 8)} reading public.orders normal`);
+    expect(m.text + m.html).not.toContain(ID);
   });
 
   it("keeps a mark that ends, and tells the project only when it did", async () => {

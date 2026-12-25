@@ -9,7 +9,7 @@
 | [TESTING.md](TESTING.md) | Test tiers, commands, E2E stack, UAT catalogue, mutation checks |
 | [self-hosting.md](self-hosting.md) | Run Supahound on your own Supabase and Cloudflare accounts: every key, step and limit (alpha) |
 | [WORKFLOW.md](WORKFLOW.md) | Issue → branch → PR → develop → main; labels, automation, rules |
-| [features/marked-normal.md](features/marked-normal.md) | "This is normal for my app" (#223, #230): one confirm page and one list for networks, tables, functions and buckets, the 90-day end, the "Marked normal" status, who is told |
+| [features/marked-normal.md](features/marked-normal.md) | "This is normal for my app" (#223, #230, #246): one confirm page and one list for networks, tables, functions, buckets and support staff, the 90-day end, the "Marked normal" status, who is told |
 | [features/expected-networks.md](features/expected-networks.md) | Detector 4 without an ASN (#184, #185): platform names, one incident per network, no repeat email within 7 days, Owners and Admins mark expected networks, network memory by name, tests |
 | [features/scan-domains.md](features/scan-domains.md) | Security scan domains per project (#100): one project per verified domain, attach and detach by Owners and Admins, the Security scan tab, RLS on the scan tables, tests |
 | [features/project-removal-grace.md](features/project-removal-grace.md) | Project removal with a grace period (decision 042): active until the period ends, deleted 7 days later unless kept; Keep project, re-pick, portal cancel by webhook, the data job, tests |
@@ -83,4 +83,5 @@
 | [decisions/052-incident-fixed.md](decisions/052-incident-fixed.md) | "I fixed this" closes one incident and silences nothing; the same cause again is a new incident that emails inside the repeat window; the email link works without sign-in, once, on Confirm; a repeat must cover the same tables (amends 050; #211) |
 | [decisions/061-marked-normal.md](decisions/061-marked-normal.md) | "This is normal for my app" marks one named network or table, behind sign-in, tells everyone, and is never offered for a leaked key or a critical incident (#223) |
 | [decisions/062-marks-that-end.md](decisions/062-marks-that-end.md) | Functions and buckets can be marked normal for 90 days; bursts still alert; "Still normal?" email a week before the end (#230) |
+| [decisions/063-person-marks.md](decisions/063-person-marks.md) | An Owner can mark one person's single-customer lookups on one table normal for 90 days, after entering that person's user ID; anything wider still alerts (amends 061; #246) |
 | [decisions/060-quiet-first-day.md](decisions/060-quiet-first-day.md) | For 24 hours after a project is added, medium and low incidents wait for one summary email; critical and high email at once (#243) |

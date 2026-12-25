@@ -219,6 +219,7 @@ Scenario IDs are stable. Add new ones at the end. Use the "UAT scenario" issue t
 | UAT-W61 | The alert email's link works in a browser with no session: opening it changes nothing, Confirm closes that one incident once and signs nobody in; everyone on the project is emailed; after Undo the used link is refused; a viewer's email has no link; a made-up link names no project |
 | UAT-W62 | A signed-out owner who opens the confirm page signs in and lands on it; a leaked key and a critical incident explain why they can't be marked and offer no Confirm (`markedNormal.uat.spec.ts`, decision 061) |
 | UAT-W63 | An owner marks a function normal for 90 days from its incident; near the end they keep it for 90 more and everyone is emailed; a viewer sees the end date, gets no buttons, and a replayed owner form is refused (`markedNormal.uat.spec.ts`, decision 062) |
+| UAT-W64 | An owner marks a support person's lookups on one table normal from a critical incident by entering their user ID; a wrong ID marks nothing; an admin sees who can, and a replayed owner form is refused; the ID is in no page or email (`markedNormal.uat.spec.ts`, decision 063) |
 
 ### Billing (automated, `apps/web/e2e/specs/billing.uat.spec.ts` and `projectBilling.uat.spec.ts`, decisions 028 and 041)
 
@@ -550,5 +551,21 @@ Stripe is the fake in `apps/web/e2e/support/fakeStripe.ts`, reached through the 
 | The project's level applies (#243) | `endQuietFirstDay` ignores `email_alerts` | 1 test fails |
 | Dashboard-only incidents are left out (#243) | `firstDay` keeps them | 1 test fails |
 | A picked project starts quiet (#243) | `watchProjects` sets no `quiet_until` | 6 tests fail |
+| Only single-person filters are covered (#246) | `PERSON_LOOKUP` accepts any set of signals that includes `other_owner` | 1 test fails |
+| A change is never covered (#246) | `PERSON_LOOKUP` ignores the method | 1 test fails |
+| Many people in one request are never covered (#246) | `PERSON_LOOKUP` ignores `foreignIdCount` | 1 test fails |
+| A second table is never covered (#246) | `PERSON_LOOKUP` ignores `otherTables` | 1 test fails |
+| A filter that was not understood is never covered (#246) | `PERSON_LOOKUP` ignores `unparsedFilters` | 1 test fails |
+| 100 lookups in one check alert (#246) | `IS_NORMAL` ignores the burst | 1 test fails |
+| A burst is not offered (#246) | `incidentCauses` ignores the burst | 1 test fails |
+| A mark names one person and table (#246) | The match ignores the name | 1 test fails |
+| Only an Owner, in the database (#246) | The policy lets an Admin insert | 1 test fails |
+| A leaked key offers nothing (#246) | `offered` ignores it | 1 test fails |
+| A critical incident offers only a person (#246) | `offered` returns every cause | 1 test fails |
+| Only Owners get the email link (#246) | Admins get it too | 1 test fails |
+| Embedded tables are counted (#246) | `otherTables` is always 0 | 1 test fails |
+| The user ID must match (#246) | `handleMarkNormal` skips the check | 1 test fails |
+| Only an Owner, in the web app (#246) | `canMarkCause` treats it as any mark | 1 test fails |
+| Only Owners are asked to keep it (#246) | `sendMarkReminders` sends every mark to everyone | 1 test fails |
 
 Older mutation checks (RLS, vault, OAuth, ZDR guard, windows) are listed in each WIP doc's build log.

@@ -3,7 +3,7 @@ import Link from "../../../../../../../components/NavLink";
 import { Notice, Shell } from "../../../../../../../components/Shell";
 import { mode } from "../../../../../../../lib/billing";
 import { projectPath, utc } from "../../../../../../../lib/nav";
-import { canMarkNormal, causeText, normalNoticeFrom, normalPath } from "../../../../../../../lib/normal";
+import { canMarkCause, canMarkNormal, causeText, normalNoticeFrom, normalPath } from "../../../../../../../lib/normal";
 import { loadProjectPage } from "../../../../../../../lib/projectPage";
 import { keepNormalAction, removeNormalAction } from "./actions";
 
@@ -58,7 +58,7 @@ export default async function MarkedNormal({
                 </div>
                 {canMark && (
                   <div className="flex gap-2">
-                    {m.endsAt && (
+                    {m.endsAt && canMarkCause(d.projectRole, m) && (
                       <MarkForm action={keepNormalAction} tenant={tenant} project={p.id} mark={m} label={`Keep ${text.label}`}>Keep {MARK_DAYS} more days</MarkForm>
                     )}
                     <MarkForm action={removeNormalAction} tenant={tenant} project={p.id} mark={m} label={`Remove ${text.label}`}>Remove</MarkForm>

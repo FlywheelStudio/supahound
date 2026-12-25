@@ -17,6 +17,19 @@ export const TARGET = (f: string) =>
      WHEN 'rpc_exposure' THEN (${f}.evidence->>'function') || ':' || coalesce(${f}.evidence->>'role', '')
      WHEN 'storage_listing' THEN ${f}.evidence->>'bucketFingerprint' END`;
 
+// One person's lookups on one table (decision 063), named as the mark names it: '<fingerprint>:<table>'.
+// Only a read of one other person's rows at a time, that crossed no second table and that Supahound
+// understood in full. Anything wider, a change, or a table posture shows exposed is never covered.
+export const PERSON_NAME = (f: string) => `left(encode(sha256(convert_to(${f}.actor, 'UTF8')), 'hex'), 12) || ':' || (${f}.evidence->>'table')`;
+export const PERSON_LOOKUP = (f: string) =>
+  `(${f}.detector = 'cross_tenant' AND ${f}.signals = ARRAY['other_owner'] AND coalesce(${f}.evidence->>'method' IN ('GET', 'HEAD'), false)
+    AND coalesce(${f}.evidence->>'foreignIdCount' = '1', false) AND coalesce(${f}.evidence->>'otherTables' = '0', false) AND coalesce(${f}.evidence->>'unparsedFilters' = '0', false))`;
+// This many lookups in one check read as copying customer data, not as support work.
+export const LOOKUP_BURST = 100;
+export const HAS_LOOKUP_BURST = (tenant: string, incident: string) =>
+  `EXISTS (SELECT 1 FROM supahound.findings b WHERE b.tenant_id = ${tenant} AND b.incident_id = ${incident} AND b.detector = 'cross_tenant'
+     GROUP BY b.poll_run_id HAVING sum(b.hits) >= ${LOOKUP_BURST})`;
+
 // Every finding of incident alias `i` is something this project's Owners or Admins marked normal
 // (decision 061): a read of a table marked public, or the service-role key on an expected network with
 // no signal beyond the network. Or, until the mark ends, a call to a marked function or a listing of a
@@ -34,10 +47,12 @@ const MARKED_FINDING = (f: string) =>
      WHEN 'service_role_misuse' THEN ${f}.signals <@ ARRAY['non_hosting_network', 'new_network'] AND EXISTS (SELECT 1 FROM supahound.expected_networks e
        WHERE e.tenant_id = ${f}.tenant_id AND e.project_id = ${f}.project_id AND e.network = ${f}.evidence->>'network')
      WHEN 'rpc_exposure' THEN NOT 'rpc_burst' = ANY (${f}.signals) AND ${LIVE_MARK(f, FUNCTION_KINDS(f), `${f}.evidence->>'function'`)}
+     WHEN 'cross_tenant' THEN ${PERSON_LOOKUP(f)} AND ${LIVE_MARK(f, "'person_table'", PERSON_NAME(f))}
      WHEN 'storage_listing' THEN NOT 'list_burst' = ANY (${f}.signals) AND ${LIVE_MARK(f, "'bucket'", `${f}.evidence->>'bucket'`)}
      ELSE false END`;
 export const IS_NORMAL =
   `(EXISTS (SELECT 1 FROM supahound.findings nf WHERE nf.tenant_id = i.tenant_id AND nf.incident_id = i.id)
-    AND NOT EXISTS (SELECT 1 FROM supahound.findings nf WHERE nf.tenant_id = i.tenant_id AND nf.incident_id = i.id AND NOT ${MARKED_FINDING("nf")}))`;
+    AND NOT EXISTS (SELECT 1 FROM supahound.findings nf WHERE nf.tenant_id = i.tenant_id AND nf.incident_id = i.id AND NOT ${MARKED_FINDING("nf")})
+    AND NOT ${HAS_LOOKUP_BURST("i.tenant_id", "i.id")})`;
 // Nobody answered it: not marked fixed, not covered by marks.
 export const UNANSWERED = `${NOT_FIXED} AND NOT ${IS_NORMAL}`;

@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { alertDue, dashboardOnly, fixUrl, neverNormal, renderIncidentEmail, REPEAT_WINDOW_DAYS, repeatSuppressible, type RenderedEmail } from "../alerts/email.js";
+import { alertDue, dashboardOnly, fixUrl, renderIncidentEmail, REPEAT_WINDOW_DAYS, repeatSuppressible, type RenderedEmail } from "../alerts/email.js";
 import { heldOnFirstDay, renderFirstDayEmail } from "../alerts/firstDay.js";
 import type { Pool } from "pg";
 import { createFixLinks, dropFixLinks, linkReturnedFixes } from "../db/incidentFixes.js";
-import { countNormalMarks, incidentCauses } from "../db/normalMarks.js";
+import { countNormalMarks, incidentCauses, offered } from "../db/normalMarks.js";
 import * as repo from "../db/repo.js";
 import type { AlertPerson } from "../db/repo.js";
 import { withTenant } from "../db/tenant.js";
@@ -606,11 +606,11 @@ export async function sendPendingAlerts(scope: ProjectScope, deps: PollDeps): Pr
         if (suppressed) continue;
       }
       // One link per person who may mark it fixed, saved before the email that carries it.
-      const { tokens, markable } = await withTenant(deps.app, scope.tenantId, async (tx) => ({
+      const { tokens, offers } = await withTenant(deps.app, scope.tenantId, async (tx) => ({
         tokens: await createFixLinks(tx, {
           project: scope.projectId, incident: a.id, users: loaded.people.filter((p) => p.mayFix).map((p) => p.userId), now: deps.now?.() ?? new Date(),
         }),
-        markable: neverNormal(a) === null && (await incidentCauses(tx, scope.projectId, a.id)).length > 0,
+        offers: offered(a, await incidentCauses(tx, scope.projectId, a.id)),
       }));
       const projectUrl = new URL(`/w/${scope.tenantId}/p/${scope.projectId}`, alerts.appUrl).toString();
       const escalated = a.alertedSeverity !== null && severityRank[a.severity] > severityRank[a.alertedSeverity];
@@ -623,7 +623,7 @@ export async function sendPendingAlerts(scope: ProjectScope, deps: PollDeps): Pr
         dashboardUrl: base,
         settingsUrl,
         fixUrl: tokens.has(person.userId) ? fixUrl(alerts.appUrl, tokens.get(person.userId)!) : null,
-        normalUrl: markable && person.mayMark ? `${projectUrl}/incidents/${a.id}/normal` : null,
+        normalUrl: offers.some((c) => (c.kind === "person_table" ? person.owner : person.mayMark)) ? `${projectUrl}/incidents/${a.id}/normal` : null,
         marks: { count: loaded.marks, url: `${projectUrl}/settings/normal` },
       });
       let sent = 0;

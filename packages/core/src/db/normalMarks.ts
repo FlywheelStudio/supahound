@@ -1,10 +1,11 @@
-import { safeIdentifier } from "../detectors/finding.js";
+import { fingerprint, safeIdentifier, type Severity } from "../detectors/finding.js";
+import { neverNormal } from "../alerts/email.js";
 import { safeName } from "../posture/catalog.js";
 import type { ProjectId } from "../tenancy/scope.js";
 import {
   expectedNetworkName, markExpectedNetwork, markPublicTable, publicTableName, unmarkExpectedNetwork, unmarkPublicTable, type MarkOutcome,
 } from "./detectionSettings.js";
-import { FUNCTION_KINDS, LIVE_MARK } from "./fixSql.js";
+import { FUNCTION_KINDS, HAS_LOOKUP_BURST, LIVE_MARK, PERSON_LOOKUP, PERSON_NAME } from "./fixSql.js";
 import { appendAudit } from "./repo.js";
 import type { TenantTx } from "./tenant.js";
 
@@ -14,15 +15,16 @@ import type { TenantTx } from "./tenant.js";
 // stop emails, not detection, and end after 90 days. A mark names one cause. There is no mark for a
 // detector, an incident or a whole project.
 
-// function: calls by anyone. user_function: calls by signed-in users only.
-export type EndingKind = "function" | "user_function" | "bucket";
+// function: calls by anyone. user_function: calls by signed-in users only. person_table: one person
+// looking up customers in one table (decision 063); its name is "<fingerprint>:<table>", never a user ID.
+export type EndingKind = "function" | "user_function" | "bucket" | "person_table";
 export type CauseKind = "network" | "table" | EndingKind;
 
 export const MARK_DAYS = 90;
 // The "Still normal?" email goes out this long before a mark ends.
 export const REMIND_DAYS = 7;
 
-const ENDING: ReadonlySet<unknown> = new Set<EndingKind>(["function", "user_function", "bucket"]);
+const ENDING: ReadonlySet<unknown> = new Set<EndingKind>(["function", "user_function", "bucket", "person_table"]);
 export const isEndingKind = (kind: unknown): kind is EndingKind => ENDING.has(kind);
 
 export interface Cause {
@@ -35,7 +37,27 @@ export function markLabel(cause: Cause): string {
   if (cause.kind === "network") return cause.name;
   if (cause.kind === "table") return `public.${cause.name}`;
   if (cause.kind === "bucket") return `the bucket ${cause.name}`;
+  if (cause.kind === "person_table") return `User ${cause.name.slice(0, 8)} reading ${personTable(cause)}`;
   return `public.${cause.name}()${cause.kind === "user_function" ? " by signed-in users" : ""}`;
+}
+
+// The table of a person_table cause.
+export const personTable = (cause: Cause): string => `public.${cause.name.slice(13)}`;
+const PERSON_RE = /^[0-9a-f]{12}:[a-z_][a-z0-9_]{0,62}$/;
+
+// True when this Supabase user ID is the person a person_table cause names. The person marking must know
+// who it is: Supahound shows an alias only.
+export function isPerson(cause: Cause, userId: unknown): boolean {
+  return cause.kind === "person_table" && typeof userId === "string" && userId.trim() !== ""
+    && cause.name.startsWith(`${fingerprint(`user:${userId.trim().toLowerCase()}`)}:`);
+}
+
+// What an incident may offer. A leaked key: nothing. A critical one: only a person's lookups, which are
+// nearly always critical and are marked by an Owner who names the person (decisions 061 and 063).
+export function offered(incident: { severity: Severity; signals: readonly string[] }, causes: Cause[]): Cause[] {
+  const never = neverNormal(incident);
+  if (never === "leaked_key") return [];
+  return never === "critical" ? causes.filter((c) => c.kind === "person_table") : causes;
 }
 
 // A cause from a form or a URL, or null. The name must already be in the form the detectors store.
@@ -43,6 +65,7 @@ export function parseCause(kind: unknown, name: unknown): Cause | null {
   const clean = kind === "network" ? expectedNetworkName(name)
     : kind === "table" ? publicTableName(name)
     : kind === "bucket" ? safeName(name)
+    : kind === "person_table" ? (typeof name === "string" && PERSON_RE.test(name) ? name : null)
     : kind === "function" || kind === "user_function" ? safeIdentifier(typeof name === "string" ? name : null)
     : null;
   return clean === null ? null : { kind: kind as CauseKind, name: clean };
@@ -105,6 +128,10 @@ export async function incidentCauses(tx: TenantTx, project: ProjectId, incident:
      WHERE f.tenant_id = $1 AND f.project_id = $2 AND f.incident_id = $3::uuid AND f.detector = 'storage_listing'
        AND f.evidence->>'bucket' IS NOT NULL AND NOT 'list_burst' = ANY (f.signals)
        AND NOT ${LIVE_MARK("f", "'bucket'", "f.evidence->>'bucket'")}
+     UNION
+     SELECT DISTINCT 'person_table', ${PERSON_NAME("f")} FROM supahound.findings f
+     WHERE f.tenant_id = $1 AND f.project_id = $2 AND f.incident_id = $3::uuid AND ${PERSON_LOOKUP("f")}
+       AND NOT ${HAS_LOOKUP_BURST("$1", "$3::uuid")} AND NOT ${LIVE_MARK("f", "'person_table'", PERSON_NAME("f"))}
      ORDER BY 1, 2 LIMIT 20`,
     [tx.tenantId, project, incident],
   );

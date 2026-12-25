@@ -877,20 +877,23 @@ export interface AlertPerson {
   email: string;
   mayFix: boolean;
   mayMark: boolean;
+  // The project's Owner role: may mark one person's lookups (decision 063).
+  owner: boolean;
 }
 
 export async function alertPeople(tx: TenantTx, project: ProjectId): Promise<AlertPerson[]> {
-  const rows = await tx.query<{ user_id: string; email: string; may_fix: boolean; may_mark: boolean }>(
+  const rows = await tx.query<{ user_id: string; email: string; may_fix: boolean; may_mark: boolean; owner: boolean }>(
     `SELECT DISTINCT ON (1) lower(m.email) AS email, m.user_id,
             (m.role IN ('owner', 'admin') OR coalesce(pm.role IN ('owner', 'admin', 'editor'), false)) AS may_fix,
-            (m.role IN ('owner', 'admin') OR coalesce(pm.role IN ('owner', 'admin'), false)) AS may_mark
+            (m.role IN ('owner', 'admin') OR coalesce(pm.role IN ('owner', 'admin'), false)) AS may_mark,
+            coalesce(m.role = 'owner' OR pm.role = 'owner', false) AS owner
      FROM supahound.memberships m
      LEFT JOIN supahound.project_members pm ON pm.tenant_id = m.tenant_id AND pm.project_id = $2 AND pm.user_id = m.user_id
      WHERE m.tenant_id = $1 AND m.email IS NOT NULL AND (m.role IN ('owner', 'admin') OR pm.role IS NOT NULL)
-     ORDER BY 1, 4 DESC, 3 DESC, 2`,
+     ORDER BY 1, 5 DESC, 4 DESC, 3 DESC, 2`,
     [tx.tenantId, project],
   );
-  return rows.map((r) => ({ userId: r.user_id, email: r.email, mayFix: r.may_fix, mayMark: r.may_mark }));
+  return rows.map((r) => ({ userId: r.user_id, email: r.email, mayFix: r.may_fix, mayMark: r.may_mark, owner: r.owner }));
 }
 
 export async function alertRecipients(tx: TenantTx, project: ProjectId): Promise<string[]> {

@@ -32,20 +32,24 @@ export interface ReminderMailer {
   appUrl: string;
 }
 
-// Part of the daily data job. The marks are claimed first, so a retried job never emails twice; when no
-// email of a project went out, its marks are released for the next day. Returns the emails sent.
+// Part of the daily data job. The marks are claimed first, so a retried job never emails twice; a mark
+// that no sent email named is released for the next day. Returns the emails sent.
 export async function sendMarkReminders(pool: Pool, tenant: TenantId, mailer: ReminderMailer): Promise<number> {
   let total = 0;
   for (const e of await withTenant(pool, tenant, claimEndingMarks)) {
-    const people = (await withTenant(pool, tenant, (tx) => alertPeople(tx, e.project))).filter((p) => p.mayMark);
-    const mail = renderStillNormalEmail({
-      projectName: e.projectName, marks: e.marks, listUrl: new URL(`/w/${tenant}/p/${e.project}/settings/normal`, mailer.appUrl).toString(),
-    });
-    const results = await Promise.allSettled(people.map(async (p) => mailer.send({ to: p.email, from: mailer.from, ...mail })));
+    // Each person reads only about marks they can keep: a person's lookups are the Owners' (decision 063).
+    const people = (await withTenant(pool, tenant, (tx) => alertPeople(tx, e.project)))
+      .map((p) => ({ email: p.email, marks: e.marks.filter((m) => (m.kind === "person_table" ? p.owner : p.mayMark)) }))
+      .filter((p) => p.marks.length > 0);
+    const listUrl = new URL(`/w/${tenant}/p/${e.project}/settings/normal`, mailer.appUrl).toString();
+    const results = await Promise.allSettled(people.map(async (p) =>
+      mailer.send({ to: p.email, from: mailer.from, ...renderStillNormalEmail({ projectName: e.projectName, marks: p.marks, listUrl }) })));
+    const told = new Set(people.flatMap((p, i) => (results[i]!.status === "fulfilled" ? p.marks.map((m) => m.id) : [])));
+    const untold = e.marks.map((m) => m.id).filter((id) => !told.has(id));
     const sent = results.filter((r) => r.status === "fulfilled").length;
     const failed = results.length - sent;
     await withTenant(pool, tenant, async (tx) => {
-      if (sent === 0) await releaseEndingMarks(tx, e.marks.map((m) => m.id));
+      if (untold.length > 0) await releaseEndingMarks(tx, untold);
       await appendAudit(tx, { projectId: e.project, action: "alert_email", detail: { kind: "still_normal", marks: e.marks.length, recipients: people.length, sent, failed } });
     });
     if (failed > 0) opsLog("project_notice_email_failed", { project_id: e.project, failed });

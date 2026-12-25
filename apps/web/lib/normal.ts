@@ -1,15 +1,19 @@
 import type { MarkOutcome } from "@supahound/core/db/detectionSettings";
-import { MARK_DAYS, markLabel, parseCause, type Cause } from "@supahound/core/db/normalMarks";
+import { isPerson, MARK_DAYS, markLabel, parseCause, personTable, type Cause } from "@supahound/core/db/normalMarks";
 import type { ProjectRole } from "@supahound/core/db/people";
 import { LIST_BURST_HITS } from "@supahound/core/detectors/storageListing";
+import { LOOKUP_BURST } from "@supahound/core/db/fixSql";
 import type { ProjectId, TenantId } from "@supahound/core/tenancy/scope";
-import { projectPath } from "./nav";
+import { parseIncidentId } from "./incidents";
+import { markNormalPath, projectPath } from "./nav";
 import { can } from "./people";
 
 // "This is normal for my app" (issue #223, decision 061) as pure functions, so every branch is testable.
 // The server actions check the role in the same transaction as the write; RLS refuses the same writes
 // again (decisions 045 and 050).
 
+// Removing a mark needs only mark_normal: it brings alerts back.
+export const canMarkCause = (role: ProjectRole | null, cause: Cause): boolean => can(role, cause.kind === "person_table" ? "mark_person" : "mark_normal");
 export const canMarkNormal = (role: ProjectRole | null): boolean => can(role, "mark_normal");
 
 // What a mark covers, in the words the confirm page, the list and the email all use.
@@ -57,6 +61,13 @@ export function causeText(cause: Cause): CauseText {
         quiet: `Signed-in users calling public.${cause.name}().`,
         still: "Signed-out visitors calling it, and calls to any other exposed function.",
       };
+    case "person_table":
+      return {
+        type: "Person", label, lasts: ENDS.replace("Owners and admins", "Owners"),
+        question: `Does this person look up customers in ${personTable(cause)} for you?`,
+        quiet: `User ${cause.name.slice(0, 8)} reading one other person's rows at a time in ${personTable(cause)}.`,
+        still: `The same person changing data, reading many people's rows with one request, reading another table, or making ${LOOKUP_BURST} lookups or more in one check. Anyone else reading ${personTable(cause)}.`,
+      };
     case "bucket":
       return {
         type: "Storage", label, lasts: ENDS,
@@ -67,7 +78,7 @@ export function causeText(cause: Cause): CauseText {
   }
 }
 
-export type NormalNotice = Exclude<MarkOutcome, "invalid"> | "removed" | "kept" | "not_marked" | "role" | "invalid";
+export type NormalNotice = Exclude<MarkOutcome, "invalid"> | "removed" | "kept" | "not_marked" | "role" | "owner_role" | "person" | "invalid";
 
 const NOTICES: Record<NormalNotice, { tone: "ok" | "error"; text: string }> = {
   marked: { tone: "ok", text: "Marked normal. It stops alerting from the next check. Everyone on the project gets an email about it." },
@@ -76,6 +87,8 @@ const NOTICES: Record<NormalNotice, { tone: "ok" | "error"; text: string }> = {
   kept: { tone: "ok", text: `Kept for ${MARK_DAYS} more days. Everyone on the project gets an email about it.` },
   not_marked: { tone: "error", text: "That is not marked normal." },
   role: { tone: "error", text: "Only the project's owners and admins can mark something normal." },
+  owner_role: { tone: "error", text: "Only the project's owners can mark a person's lookups normal." },
+  person: { tone: "error", text: "That user ID is not the person in this incident. Nothing was marked." },
   invalid: { tone: "error", text: "Supahound cannot mark that." },
 };
 
@@ -93,16 +106,30 @@ export interface NormalDeps<T> {
   apply: (cause: Cause) => Promise<T | null>;
 }
 
+// A person's lookups: the owner must also enter that person's Supabase user ID, so nobody marks a stranger
+// from an alias. Checked before any database call.
+export function refusePerson(cause: Cause, userId: unknown): "person" | null {
+  return cause.kind === "person_table" && !isPerson(cause, userId) ? "person" : null;
+}
+
+const refused = (cause: Cause) => (cause.kind === "person_table" ? "owner_role" as const : "role" as const);
+
 // `announce` runs after the mark is saved, and only for a new one.
 export async function handleMarkNormal(
-  tenant: TenantId, project: ProjectId, raw: { kind: unknown; name: unknown },
+  tenant: TenantId, project: ProjectId, raw: { kind: unknown; name: unknown; userId?: unknown; incidentId?: unknown },
   deps: NormalDeps<MarkOutcome> & { announce: (cause: Cause) => Promise<void> },
 ): Promise<string> {
   const cause = parseCause(raw.kind, raw.name);
   if (!cause) return normalPath(tenant, project, "invalid");
+  const wrong = refusePerson(cause, raw.userId);
+  if (wrong) {
+    // Back to the page with the field, when the form came from it.
+    const incident = typeof raw.incidentId === "string" ? parseIncidentId(raw.incidentId) : null;
+    return incident ? `${markNormalPath(tenant, project, incident)}?normal=${wrong}` : normalPath(tenant, project, wrong);
+  }
   const outcome = await deps.apply(cause);
   if (outcome === "marked") await deps.announce(cause);
-  return normalPath(tenant, project, outcome ?? "role");
+  return normalPath(tenant, project, outcome ?? refused(cause));
 }
 
 export async function handleRemoveNormal(
@@ -123,5 +150,5 @@ export async function handleKeepNormal(
   if (!cause) return normalPath(tenant, project, "invalid");
   const kept = await deps.apply(cause);
   if (kept) await deps.announce(cause);
-  return normalPath(tenant, project, kept === null ? "role" : kept ? "kept" : "not_marked");
+  return normalPath(tenant, project, kept === null ? refused(cause) : kept ? "kept" : "not_marked");
 }

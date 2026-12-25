@@ -1,7 +1,7 @@
-import { actorAlias, detectorLabel, neverNormal, signalLabel } from "@supahound/core/alerts/email";
+import { actorAlias, detectorLabel, signalLabel } from "@supahound/core/alerts/email";
 import { historyWindow } from "@supahound/core/db/billing";
 import { incidentNetworkNames } from "@supahound/core/db/detectionSettings";
-import { incidentCauses } from "@supahound/core/db/normalMarks";
+import { incidentCauses, offered } from "@supahound/core/db/normalMarks";
 import { getIncident } from "@supahound/core/db/repo";
 import Link from "../../../../../../../components/NavLink";
 import { notFound } from "next/navigation";
@@ -11,7 +11,7 @@ import { mode } from "../../../../../../../lib/billing";
 import { canMarkFixed, fixedLine, fixNoticeFrom } from "../../../../../../../lib/incidentFix";
 import { codeSegments, durationLabel, explanationOf, fallbackSummary, parseIncidentId } from "../../../../../../../lib/incidents";
 import { incidentPath, markNormalPath, projectPath, utc } from "../../../../../../../lib/nav";
-import { canMarkNormal } from "../../../../../../../lib/normal";
+import { canMarkCause } from "../../../../../../../lib/normal";
 import { loadProjectPage } from "../../../../../../../lib/projectPage";
 import { markFixedAction, undoFixedAction } from "./actions";
 
@@ -61,7 +61,7 @@ export default async function IncidentDetail({
   const i = d.extra.incident;
   if (!i) notFound();
   const networks = d.extra.networks;
-  const mayNormal = canMarkNormal(d.projectRole) && !i.fix && neverNormal(i) === null && d.extra.causes.length > 0;
+  const mayNormal = !i.fix && offered(i, d.extra.causes).some((c) => canMarkCause(d.projectRole, c));
   const { tenant, project: p } = d;
   const e = explanationOf(i.summary);
   const mayFix = canMarkFixed(d.projectRole);

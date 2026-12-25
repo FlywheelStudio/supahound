@@ -13,6 +13,12 @@ const OWNERSHIP = ownershipFromColumns({
 const run = (search: string, overrides = {}) =>
   detectCrossTenant(event({ search, ...overrides }), OWNERSHIP);
 
+it("counts the other tables a request crossed (#246)", () => {
+  expect(run(`user_id=eq.${BOB}`)!.evidence).toMatchObject({ table: "notes", otherTables: 0 });
+  const embedded = detectCrossTenant(event({ search: `select=*,orders(*)&user_id=eq.${BOB}&orders.user_id=eq.${BOB}` }), OWNERSHIP);
+  expect(embedded!.evidence).toMatchObject({ table: "notes", otherTables: 1 });
+});
+
 describe("detectCrossTenant: no alert", () => {
   it("passes a user reading their own rows", () => {
     expect(run(`user_id=eq.${ALICE}`)).toBeNull();

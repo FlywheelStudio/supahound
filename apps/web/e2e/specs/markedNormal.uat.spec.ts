@@ -203,4 +203,63 @@ test.describe("UAT: marked normal", () => {
     expect(await days()).toEqual([90]);
     expect((await lastMailTo(email, /^Kept normal: public\.total\(\) on Api$/)).text).toContain(`${email} kept public.total() normal for Api.`);
   });
+
+  test("UAT-W64 an owner marks a support person's lookups normal by entering their user ID; an admin and a wrong ID cannot", async ({ page, browser }) => {
+    const email = uniqueEmail("w64");
+    await signIn(page, email);
+    await page.getByLabel("Workspace name").fill("w64 Co");
+    await createPaidWorkspace(page);
+    const tenant = tenantFromUrl(page);
+    await pollPickedProject(tenant, "Api", []);
+    const [{ id: project }] = await adminQuery<{ id: string }>("SELECT id FROM supahound.projects WHERE tenant_id = $1", [tenant]) as [{ id: string }];
+    const incident = await seedServiceRoleIncident(tenant, project);
+    const person = "11111111-1111-4111-8111-111111111111";
+    await adminQuery("UPDATE supahound.incidents SET detectors = '{cross_tenant}', signals = '{other_owner}', severity = 'critical', actor = $2 WHERE id = $1", [incident, `user:${person}`]);
+    await adminQuery(
+      `UPDATE supahound.findings SET detector = 'cross_tenant', signals = '{other_owner}', severity = 'critical', actor = $2,
+              evidence = '{"table": "orders", "method": "GET", "foreignIdCount": 1, "otherTables": 0, "unparsedFilters": 0}'
+       WHERE incident_id = $1`, [incident, `user:${person}`]);
+    const url = `/w/${tenant}/p/${project}/incidents/${incident}/normal`;
+    const marks = () => adminQuery("SELECT kind FROM supahound.normal_marks WHERE tenant_id = $1", [tenant]);
+
+    await page.goto(url);
+    const confirm = page.getByRole("button", { name: /^Confirm: User [0-9a-f]{8} reading public\.orders is normal$/ });
+    await expect(confirm).toBeVisible();
+    expect(await page.content()).not.toContain(person);
+    const ownerForm = await page.locator("form", { has: confirm }).evaluate((f) => f.outerHTML);
+
+    // An admin reads who can, and the owner's form with the right ID is refused by the server.
+    const admin = await browser.newPage();
+    const adminEmail = uniqueEmail("w64-admin");
+    await signIn(admin, adminEmail);
+    await adminQuery("INSERT INTO supahound.memberships (tenant_id, user_id, role) VALUES ($1, $2, 'admin')", [tenant, await userIdFor(adminEmail)]);
+    await admin.goto(url);
+    await expect(admin.getByRole("main")).toContainText(`Only the project's owners can mark a person's lookups normal. Ask ${email}.`);
+    await settled(admin);
+    await admin.evaluate(([html, id]) => {
+      document.body.insertAdjacentHTML("beforeend", html!);
+      const form = document.body.lastElementChild as HTMLFormElement;
+      form.querySelector<HTMLInputElement>("input[name=userId]")!.value = id!;
+      form.requestSubmit();
+    }, [ownerForm, person]);
+    await expect(admin).toHaveURL(/normal=owner_role/);
+    await admin.close();
+
+    await settled(page);
+    await page.getByLabel("Their Supabase user ID").fill("22222222-2222-4222-8222-222222222222");
+    await confirm.click();
+    await expect(page).toHaveURL(`${url}?normal=person`);
+    await expect(page.getByRole("status")).toHaveText(/not the person in this incident/);
+    expect(await marks()).toEqual([]);
+
+    await settled(page);
+    await page.getByLabel("Their Supabase user ID").fill(person);
+    await confirm.click();
+    await expect(page).toHaveURL(`/w/${tenant}/p/${project}/settings/normal?normal=marked`);
+    expect(await marks()).toEqual([{ kind: "person_table" }]);
+    await page.goto(`/w/${tenant}/p/${project}/incidents/${incident}`);
+    await expect(page.getByRole("main")).toContainText("Everything in this incident is marked normal");
+    const mail = await lastMailTo(email, /^Marked normal: User [0-9a-f]{8} reading public\.orders on Api$/);
+    expect(mail.text).not.toContain(person);
+  });
 });
