@@ -218,6 +218,7 @@ Scenario IDs are stable. Add new ones at the end. Use the "UAT scenario" issue t
 | UAT-W56 | A project goes from Starting to Monitoring; a lost posture scan makes it Partly monitoring; 20 minutes without a checked window makes it Not monitoring with the cause, even while a poll runs; revoked access links to Supabase connections (`status.uat.spec.ts`, #212) |
 | UAT-W57 | The dashboard lists open incidents, last 24 hours, posture and last 30 days in that order; the chart marks the hours nobody checked and has a table (`dashboard.uat.spec.ts`, #219) |
 | UAT-W58 | On a 360 px phone nothing runs off the screen, the status is on the first screen, and the navigation opens from a menu by touch and keyboard and closes after a choice (`dashboard.uat.spec.ts`, #219) |
+| UAT-W59 | The overview says how many projects are not monitored and lists those first, then projects that need attention, then the open incidents (`dashboard.uat.spec.ts`, #231) |
 
 ### Billing (automated, `apps/web/e2e/specs/billing.uat.spec.ts` and `projectBilling.uat.spec.ts`, decisions 028 and 041)
 
@@ -516,5 +517,7 @@ Stripe is the fake in `apps/web/e2e/support/fakeStripe.ts`, reached through the 
 | "Checking again" waits for fresh logs (#225) | `sendOutageEmails` drops the age check | 1 Postgres test fails |
 | A failed outage email is retried (#225) | `restoreOutage` is not called | 1 Postgres test fails |
 | The recovery email names unread logs (#225) | `uncheckedSpans` returns nothing | 2 Postgres tests fail |
+| Unmonitored projects lead the overview (#231) | `groupOf` skips the monitoring check | 2 web unit tests fail |
+| The summary line leads with the worst (#231) | `monitoredSummary` ignores unmonitored projects | 1 web unit test fail |
 
 Older mutation checks (RLS, vault, OAuth, ZDR guard, windows) are listed in each WIP doc's build log.

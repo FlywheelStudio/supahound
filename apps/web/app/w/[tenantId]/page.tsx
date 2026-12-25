@@ -11,8 +11,9 @@ import { notFound } from "next/navigation";
 import { Checklist } from "../../../components/Checklist";
 import { StatusWord } from "../../../components/MonitoringStatus";
 import { Notice, SeverityBadge, Shell } from "../../../components/Shell";
-import { incidentPath, projectPath } from "../../../lib/nav";
+import { incidentPath, projectPath, utc } from "../../../lib/nav";
 import { crossTenantNote } from "../../../lib/coverage";
+import { monitoredSummary, projectGroups } from "../../../lib/overview";
 import { projectStatus, statusLine, statusView } from "../../../lib/status";
 import { postureLine } from "../../../lib/posture";
 import { withPool } from "../../../lib/db";
@@ -87,6 +88,21 @@ export default async function Workspace({
   const notice = query.welcome ? welcome : query.connected ? NOTICES.connected : query.reconnected ? NOTICES.reconnected : query.error ? NOTICES[query.error] : undefined;
   const steps = onboardingSteps({ hasWorkspace: true, hasCard: mode() === "off" ? null : true, connections: data.connections, projects: data.projects.length });
   const setupLeft = currentStep(steps);
+  const rows = data.projects.map((p) => {
+    const posture = postureLine(data.posture.get(p.id));
+    const note = crossTenantNote(p.crossTenant);
+    const tier = mode() === "off" ? undefined : data.tiers.find((t) => t.id === p.id);
+    const usage = !tier || tier.requests30d === null ? "usage counted daily" : `${tier.requests30d.toLocaleString("en-US")} requests in 30 days`;
+    return {
+      id: p.id, name: p.name, openIncidents: p.openIncidents, posture, note,
+      status: projectStatus(p, now, mode() !== "off"),
+      // Incidents come worst first.
+      worst: data.incidents.find((i) => i.projectId === p.id)?.severity ?? null,
+      warns: posture.tone === "warn" || note?.tone === "warn",
+      plan: tier ? `${tier.tier === "pro" ? "Pro" : "Starter"} ${PRICE_LABEL[tier.tier]}/mo · ${usage}` : null,
+    };
+  });
+  const summary = monitoredSummary(rows.map((r) => r.status));
 
   return (
     <Shell tenant={tenant} role={data.role} projects={data.projects} tiers={data.tiers} billingOn={mode() !== "off"} active={{ kind: "workspace", page: "overview" }}>
@@ -142,66 +158,62 @@ export default async function Workspace({
         </section>
       )}
 
-      <section className="mb-10">
-        <h2 className="mb-3 font-semibold">Open incidents</h2>
+      <section aria-labelledby="projects-heading" className="mb-10">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 id="projects-heading" className="font-semibold">Projects</h2>
+          {data.connections > 0 && (
+            <Link href={`/w/${tenant}/projects`} className="text-sm text-slate-600 hover:text-slate-950">Manage projects</Link>
+          )}
+        </div>
+        {!summary ? (
+          <p className="text-slate-600">
+            {data.connections > 0 ? "No projects yet. Choose the projects to watch." : "No projects yet. Connect Supabase to add them."}
+          </p>
+        ) : (
+          <>
+            <p className="mb-4"><StatusWord tone={summary.tone}>{summary.text}</StatusWord></p>
+            {projectGroups(rows).map((g) => (
+              <section key={g.id} aria-labelledby={`group-${g.id}`} className="mb-6">
+                <h3 id={`group-${g.id}`} className="mb-2 text-sm font-medium text-slate-600">{g.title} ({g.projects.length})</h3>
+                <ul className="divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">
+                  {g.projects.map((p) => (
+                    <li key={p.id} className="px-4 py-3">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                        <Link href={projectPath(tenant, p.id)} className="font-medium hover:underline">{p.name}</Link>
+                        <span className={`text-sm ${p.openIncidents > 0 ? "font-medium text-slate-950" : "text-slate-500"}`}>{p.openIncidents} open</span>
+                      </div>
+                      <p className="mt-1"><StatusWord tone={statusView(p.status).tone}>{statusLine(p.status)}</StatusWord></p>
+                      <p className={`mt-1 text-sm ${p.posture.tone === "warn" ? "text-amber-800" : "text-slate-600"}`}>{p.posture.text}</p>
+                      {p.note && (
+                        <p className={`mt-1 text-sm ${p.note.tone === "warn" ? "text-amber-800" : "text-slate-600"}`}>{p.note.text}</p>
+                      )}
+                      {p.plan && <p className="mt-1 text-xs text-slate-500">{p.plan}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </>
+        )}
+      </section>
+
+      <section aria-labelledby="incidents-heading">
+        <h2 id="incidents-heading" className="mb-3 font-semibold">Open incidents</h2>
         {data.incidents.length === 0 ? (
           <p className="text-slate-600">No open incidents.</p>
         ) : (
           <ul className="divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">
             {data.incidents.map((i) => (
               <li key={i.id} className="px-4 py-3">
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <SeverityBadge severity={i.severity} />
                   <Link href={projectPath(tenant, i.projectId)} className="font-medium hover:underline">{i.projectName}</Link>
-                  <span className="text-sm text-slate-500">{i.hits} requests · last {i.lastSeenAt.toISOString()}</span>
+                  <span className="text-sm text-slate-500">{i.hits} requests · last {utc(i.lastSeenAt)}</span>
                   <Link href={incidentPath(tenant, i.projectId, i.id)} className="ml-auto text-sm text-slate-600 hover:text-slate-950">Details</Link>
                 </div>
                 {i.summary?.summary && <p className="mt-1 text-sm text-slate-700">{i.summary.summary}</p>}
               </li>
             ))}
-          </ul>
-        )}
-      </section>
-
-      <section>
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-semibold">Projects</h2>
-          {data.connections > 0 && (
-            <Link href={`/w/${tenant}/projects`} className="text-sm text-slate-600 hover:text-slate-950">Manage projects</Link>
-          )}
-        </div>
-        {data.projects.length === 0 ? (
-          <p className="text-slate-600">
-            {data.connections > 0 ? "No projects yet. Choose the projects to watch." : "No projects yet. Connect Supabase to add them."}
-          </p>
-        ) : (
-          <ul className="divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">
-            {data.projects.map((p) => {
-              const note = crossTenantNote(p.crossTenant);
-              const status = projectStatus(p, now, mode() !== "off");
-              const posture = postureLine(data.posture.get(p.id));
-              return (
-                <li key={p.id} className="px-4 py-3">
-                  <div className="flex justify-between">
-                    <Link href={projectPath(tenant, p.id)} className="font-medium hover:underline">{p.name}</Link>
-                    <span className="text-sm text-slate-500">
-                      {(() => {
-                        const t = data.tiers.find((x) => x.id === p.id);
-                        if (!t || mode() === "off") return null;
-                        const usage = t.requests30d === null ? "usage counted daily" : `${t.requests30d.toLocaleString("en-US")} requests in 30 days`;
-                        return `${t.tier === "pro" ? "Pro" : "Starter"} ${PRICE_LABEL[t.tier]}/mo · ${usage} · `;
-                      })()}
-                      {p.openIncidents} open
-                    </span>
-                  </div>
-                  <p className="mt-1"><StatusWord tone={statusView(status).tone}>{statusLine(status)}</StatusWord></p>
-                  <p className={`mt-1 text-sm ${posture.tone === "warn" ? "text-amber-800" : "text-slate-600"}`}>{posture.text}</p>
-                  {note && (
-                    <p className={`mt-1 text-sm ${note.tone === "warn" ? "text-amber-800" : "text-slate-600"}`}>{note.text}</p>
-                  )}
-                </li>
-              );
-            })}
           </ul>
         )}
       </section>

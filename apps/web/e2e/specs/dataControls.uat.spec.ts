@@ -152,8 +152,8 @@ test.describe("UAT: data controls", () => {
       expect(mail.text).toMatch(/deletes these projects' history on \d{4}-\d{2}-\d{2} unless someone reconnects/);
     }
     await page.goto(`/w/${tenant}`);
-    // The Projects list on the overview (the open-incidents list above it names Shop too).
-    await expect(page.getByRole("listitem").filter({ hasText: "Shop" }).last()).toContainText("Supabase disconnected");
+    // The Projects list on the overview (the open-incidents list below it names Shop too).
+    await expect(page.getByRole("region", { name: "Projects", exact: true }).getByRole("listitem").filter({ hasText: "Shop" })).toContainText("Supabase disconnected");
   });
 
   test("UAT-W32 a member cannot disconnect, even by a replayed form; an admin can; a refused revoke is reported", async ({ page, browser }) => {
