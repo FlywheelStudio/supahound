@@ -19,7 +19,7 @@ export const ROLE_HELP: Record<ProjectRole, string> = {
 
 // The role matrix (decision 036). Workspace-level actions (connect Supabase, add projects,
 // billing) keep the workspace role and are not here.
-export type ProjectAction = "view" | "edit_settings" | "manage_people" | "manage_owners" | "link_domains" | "mark_public" | "mark_expected" | "mark_fixed";
+export type ProjectAction = "view" | "edit_settings" | "manage_people" | "manage_owners" | "link_domains" | "mark_normal" | "mark_fixed";
 
 const MATRIX: Record<ProjectAction, readonly ProjectRole[]> = {
   view: ["owner", "admin", "editor", "viewer"],
@@ -28,11 +28,9 @@ const MATRIX: Record<ProjectAction, readonly ProjectRole[]> = {
   manage_owners: ["owner"],
   // Attach or detach a verified scan domain (issue #100, decision 040).
   link_domains: ["owner", "admin"],
-  // Mark a table intentionally public, which silences detector 11 for it (issue #160, decision 045).
-  mark_public: ["owner", "admin"],
-  // Mark a network as expected, which silences detector 4's network signals for it (issue #185,
-  // decision 050).
-  mark_expected: ["owner", "admin"],
+  // Mark one cause normal, which silences it: a public table (detector 11, decision 045) or an
+  // expected network (detector 4's network signals, decision 050). One right for both (decision 057).
+  mark_normal: ["owner", "admin"],
   // Mark an incident fixed, or undo it (issue #211, decision 052). It silences nothing.
   mark_fixed: ["owner", "admin", "editor"],
 };

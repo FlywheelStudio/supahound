@@ -16,3 +16,19 @@ export const TARGET = (f: string) =>
      WHEN 'exposed_read' THEN ${f}.evidence->>'table'
      WHEN 'rpc_exposure' THEN (${f}.evidence->>'function') || ':' || coalesce(${f}.evidence->>'role', '')
      WHEN 'storage_listing' THEN ${f}.evidence->>'bucketFingerprint' END`;
+
+// Every finding of incident alias `i` is something this project's Owners or Admins marked normal
+// (decision 057): a read of a table marked public, or the service-role key on an expected network with
+// no signal beyond the network. One finding outside the marks, and the incident is not normal.
+const MARKED_FINDING = (f: string) =>
+  `CASE ${f}.detector
+     WHEN 'exposed_read' THEN EXISTS (SELECT 1 FROM supahound.public_tables t
+       WHERE t.tenant_id = ${f}.tenant_id AND t.project_id = ${f}.project_id AND t.table_name = ${f}.evidence->>'table')
+     WHEN 'service_role_misuse' THEN ${f}.signals <@ ARRAY['non_hosting_network', 'new_network'] AND EXISTS (SELECT 1 FROM supahound.expected_networks e
+       WHERE e.tenant_id = ${f}.tenant_id AND e.project_id = ${f}.project_id AND e.network = ${f}.evidence->>'network')
+     ELSE false END`;
+export const IS_NORMAL =
+  `(EXISTS (SELECT 1 FROM supahound.findings nf WHERE nf.tenant_id = i.tenant_id AND nf.incident_id = i.id)
+    AND NOT EXISTS (SELECT 1 FROM supahound.findings nf WHERE nf.tenant_id = i.tenant_id AND nf.incident_id = i.id AND NOT ${MARKED_FINDING("nf")}))`;
+// Nobody answered it: not marked fixed, not covered by marks.
+export const UNANSWERED = `${NOT_FIXED} AND NOT ${IS_NORMAL}`;

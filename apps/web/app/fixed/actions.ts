@@ -3,13 +3,13 @@
 import { redeemFixLink } from "@supahound/core/db/incidentFixes";
 import { alertPeople } from "@supahound/core/db/repo";
 import { withTenant } from "@supahound/core/db/tenant";
-import { opsLog } from "@supahound/core/logging/opsLog";
 import { env } from "cloudflare:workers";
 import { redirect } from "next/navigation";
 import { withPool } from "../../lib/db";
-import { renderFixedEmail } from "../../lib/email/incidentFixed";
+import { renderFixedEmail } from "../../lib/email/markNotice";
 import { fixedPagePath, incidentTitle } from "../../lib/incidentFix";
 import { incidentPath } from "../../lib/nav";
+import { tellProject } from "../../lib/tellProject";
 
 // Confirm on the page behind an "I fixed this" email link (issue #211, decision 052). Nobody is signed
 // in, so core checks the token, its expiry, that it is unused and that its person may still mark
@@ -28,10 +28,7 @@ export async function confirmFixedAction(formData: FormData): Promise<void> {
       linkOwner: people.find((p) => p.userId === link.user)?.email ?? null,
       incidentUrl: new URL(incidentPath(link.tenant, link.project, link.incident), env.APP_URL).toString(),
     });
-    const from = { email: env.EMAIL_FROM_ADDRESS, name: env.EMAIL_FROM_NAME };
-    const results = await Promise.allSettled(people.map((p) => env.EMAIL.send({ to: p.email, from, ...mail })));
-    const failed = results.filter((r) => r.status === "rejected").length;
-    if (failed > 0) opsLog("incident_fixed_email_failed", { project_id: link.project, failed });
+    await tellProject(pool, link.tenant, link.project, mail);
   });
   redirect(fixedPagePath(token));
 }

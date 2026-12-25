@@ -1,6 +1,6 @@
 # Incident alert email
 
-Issue #16. Decisions 014 and 030. Repeat suppression: issue #184, decision 050. The "I fixed this" button: [incident-fixed.md](incident-fixed.md), decision 052.
+Issue #16. Decisions 014 and 030. Repeat suppression: issue #184, decision 050. The "I fixed this" button: [incident-fixed.md](incident-fixed.md), decision 052. The "This is normal for my app" link: [marked-normal.md](marked-normal.md), decision 057.
 
 ## What it does
 

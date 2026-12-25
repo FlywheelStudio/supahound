@@ -23,7 +23,7 @@ describe("project navigation (issue #98)", () => {
     expect(main!.label).toBeNull();
     expect(main!.items.map((i) => i.label)).toEqual(["Dashboard", "Incidents", "Posture", "Security scan"]);
     expect(settings!.label).toBe("Settings");
-    expect(settings!.items.map((i) => i.label)).toEqual(["General", "Notifications", "Plan & billing", "People"]);
+    expect(settings!.items.map((i) => i.label)).toEqual(["General", "Notifications", "Marked normal", "Plan & billing", "People"]);
   });
 
   it("marks exactly one item current", () => {

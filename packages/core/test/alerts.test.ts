@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  actorAlias, alertDue, dashboardOnly, cleanText, fixUrl, meetsThreshold, proseHtml, renderIncidentEmail, stripLinks, truncate,
+  actorAlias, alertDue, dashboardOnly, cleanText, fixUrl, meetsThreshold, neverNormal, proseHtml, renderIncidentEmail, stripLinks, truncate,
   type AlertEmailInput,
 } from "../src/alerts/email.js";
 import { ALICE } from "./helpers.js";
@@ -123,6 +123,29 @@ describe("renderIncidentEmail", () => {
     expect(email.html).toContain('role="presentation"');
     expect(email.html).not.toMatch(/<(script|style|link|img|iframe)\b/i);
     expect(email.text).not.toMatch(/<[a-z]/i);
+  });
+});
+
+describe("marked normal (#223)", () => {
+  it("never offers it for a key in a browser or app, or a critical incident", () => {
+    expect(neverNormal({ severity: "high", signals: ["non_hosting_network"] })).toBeNull();
+    expect(neverNormal({ severity: "critical", signals: ["exposed_table_read"] })).toBe("critical");
+    for (const s of ["browser_caller", "mobile_app_caller"]) expect(neverNormal({ severity: "critical", signals: [s] })).toBe("leaked_key");
+  });
+
+  it("carries the page link and the number of marks, in both bodies, only when given", () => {
+    const url = "https://app.supahound.test/w/t/p/p/incidents/i/normal";
+    const list = "https://app.supahound.test/w/t/p/p/settings/normal";
+    const m = renderIncidentEmail({ ...base, normalUrl: url, marks: { count: 3, url: list } });
+    for (const body of [m.text, m.html]) {
+      expect(body).toContain("This is normal for my app");
+      expect(body).toContain(url);
+      expect(body).toContain("3 things are marked normal on this project.");
+      expect(body).toContain(list);
+    }
+    for (const none of [renderIncidentEmail(base), renderIncidentEmail({ ...base, normalUrl: null, marks: { count: 0, url: list } })]) {
+      expect(none.text + none.html).not.toMatch(/normal for my app|marked normal/);
+    }
   });
 });
 

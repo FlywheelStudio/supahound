@@ -210,13 +210,14 @@ Scenario IDs are stable. Add new ones at the end. Use the "UAT scenario" issue t
 | UAT-W48 | A project Viewer sees the plan and status but no portal button and no invoices; a replayed owner portal form is refused and opens no portal session |
 | UAT-W49 | The owner opens the Billing Portal from the plan page; the portal returns to that page |
 | UAT-W50 | Remove → the projects page, project dashboard, workspace billing and Plan & billing all say "stays active until <period end> and is deleted on <+7 days> unless you keep it"; Keep project on the plan page cancels the removal and resumes the same subscription (decision 042) |
-| UAT-W51 | An owner marks a table intentionally public on the Posture page: its read finding reads "Accepted (intentionally public)" and leaves the counts, the change is audited, a viewer gets no buttons and a replayed owner form is refused; Unmark restores the open finding (`posture.uat.spec.ts`, decision 045) |
+| UAT-W51 | An owner marks a table intentionally public on the Posture page and lands on the Marked normal list: its read finding reads "Accepted (intentionally public)" and leaves the counts, the change is audited, a viewer gets no buttons and a replayed owner form is refused; Remove restores the open finding (`posture.uat.spec.ts`, decisions 045 and 057) |
 | UAT-W52 | The owner sets the RPC burst threshold next to email alerts; it is audited; an out-of-range value and a viewer's replayed form are refused by the server (`alerts.uat.spec.ts`, decision 045) |
 | UAT-W53 | The owner reads a member's sign-in and an invite on Settings → Security log; the member gets no log and no link; the rows hold no address (`securityLog.uat.spec.ts`, decision 044) |
 | UAT-W54 | An Enterprise workspace sees a 200-day-old incident (list and detail) and security event, not a 370-day-old one; the plan page says "1-year history"; clearing the flag hides them on the next request without deleting them (`incidents.uat.spec.ts`, decision 048) |
-| UAT-W55 | An owner marks a service-role incident's network as expected from the incident page and lands on Notifications with the mark listed and audited; the incident stops offering it; a viewer sees the network but no button, and a replayed owner form is refused; Remove clears the mark (`expectedNetworks.uat.spec.ts`, decision 050) |
+| UAT-W55 | An owner opens "This is normal for my app" from an incident, reads what goes quiet, and confirms a network: it is listed, audited and emailed, the incident reads as marked normal and leaves the open list; a viewer sees who can, and a replayed owner form is refused; Remove brings the incident back (`markedNormal.uat.spec.ts`, decisions 050 and 057) |
 | UAT-W60 | An owner marks an incident fixed on its page, undoes it and marks it again; it leaves the open list; the same attack opens a new incident marked "Came back", linked both ways, and emails; a viewer gets no button and a replayed owner form is refused (`incidentFixed.uat.spec.ts`, decision 052) |
 | UAT-W61 | The alert email's link works in a browser with no session: opening it changes nothing, Confirm closes that one incident once and signs nobody in; everyone on the project is emailed; after Undo the used link is refused; a viewer's email has no link; a made-up link names no project |
+| UAT-W62 | A signed-out owner who opens the confirm page signs in and lands on it; a leaked key and a critical incident explain why they can't be marked and offer no Confirm (`markedNormal.uat.spec.ts`, decision 057) |
 
 ### Billing (automated, `apps/web/e2e/specs/billing.uat.spec.ts` and `projectBilling.uat.spec.ts`, decisions 028 and 041)
 
@@ -460,8 +461,8 @@ Stripe is the fake in `apps/web/e2e/support/fakeStripe.ts`, reached through the 
 | The project's burst threshold reaches the detector (#160) | `pollProject` drops `rpcBurstHits` from the scan | UAT-D16 fails |
 | A mark accepts reads only (#160) | `acceptedAsPublic` accepts a policy with any open command | 1 unit test fails |
 | Only Owners and Admins mark, in RLS (#160) | The migration's INSERT/DELETE policies also allow `editor` | 1 Postgres test fails |
-| The server checks the role before a mark (#160) | `markPublicAction` skips `canMarkPublic` (RLS still refuses) | UAT-W51 fails (no role notice) |
-| The server checks the role before an expected-network mark (#185) | `markExpectedNetworkAction` skips `canMarkExpected` (RLS still refuses) | UAT-W55 fails (no role notice); checked 2026-11-24 |
+| The server checks the role before a mark (#160) | `markNormalAction` skips `canMarkNormal` (RLS still refuses) | UAT-W51 fails (no role notice) |
+| The server checks the role before an expected-network mark (#185) | `markNormalAction` skips `canMarkNormal` (RLS still refuses) | UAT-W55 fails (no role notice); checked 2026-11-24 |
 | Repeat suppression in the poller (#184) | `sendPendingAlerts` skips the `repeatAlertSent` check | 2 Postgres tests in `test/db/alerts.test.ts` fail |
 | Expected networks reach detector 4 (#185) | The detector ignores `expectedNetworks` | 2 poll tests in `test/db/expectedNetworks.test.ts` fail |
 | Storage: the rollup fetches anon list calls (#157) | `edgeRollupSql` drops the Storage branch | 1 unit test and UAT-D18 fail |
@@ -510,5 +511,16 @@ Stripe is the fake in `apps/web/e2e/support/fakeStripe.ts`, reached through the 
 | A rise in severity ends the mark (#211) | `ACTIVE_FIX` ignores severity | 1 test fails |
 | A repeat covers the same tables (#211) | `repeatAlertSent` ignores the target | 1 test fails |
 | Activity after the mark is a new incident (#211) | The engine ignores `fixedAt` | 3 tests fail |
+| One finding outside the marks keeps an incident open (#223) | `IS_NORMAL` ignores unmarked findings | 5 tests fail |
+| A mark covers network signals only (#223) | `MARKED_FINDING` ignores the signals | 1 test fails |
+| Another project's mark does not count (#223) | `MARKED_FINDING` ignores the project | 1 test fails |
+| No findings is not normal (#223) | `IS_NORMAL` drops the "has findings" check | 1 test fails |
+| A normal incident is not open and not emailed (#223) | `UNANSWERED` ignores marks | 2 tests fail |
+| Only Owners and Admins get the link (#223) | `sendPendingAlerts` ignores `mayMark` | 1 test fails |
+| A critical incident or a leaked key gets no link (#223) | `sendPendingAlerts` ignores `neverNormal` | 1 test fails |
+| No link with nothing to mark (#223) | `sendPendingAlerts` ignores `incidentCauses` | 1 test fails |
+| A marked cause is not offered again (#223) | `incidentCauses` ignores marks | 1 test fails |
+| The list holds one project (#223) | `listNormalMarks` ignores the project | 1 test fails |
+| Only a new mark is announced (#223) | `handleMarkNormal` always announces | 1 web unit test fails |
 
 Older mutation checks (RLS, vault, OAuth, ZDR guard, windows) are listed in each WIP doc's build log.

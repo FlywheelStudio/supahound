@@ -44,6 +44,13 @@ export function repeatSuppressible(incident: { severity: Severity; signals: read
   return incident.severity !== "critical" && !incident.signals.some((s) => NEVER_SUPPRESS_SIGNALS.has(s));
 }
 
+// Why an incident may not be marked normal (decision 057): a key in a browser or a mobile app gives
+// anyone full access, and a critical incident must always be looked at. Null when it may.
+export function neverNormal(incident: { severity: Severity; signals: readonly string[] }): "leaked_key" | "critical" | null {
+  if (incident.signals.some((s) => NEVER_SUPPRESS_SIGNALS.has(s))) return "leaked_key";
+  return incident.severity === "critical" ? "critical" : null;
+}
+
 export function alertDue(severity: Severity, alerted: Severity | null, level: AlertLevel): boolean {
   return meetsThreshold(severity, level) && (alerted === null || SEVERITY_RANK[severity] > SEVERITY_RANK[alerted]);
 }
@@ -73,6 +80,11 @@ export interface AlertEmailInput {
   cameBack?: boolean;
   // This person's "I fixed this" link; null or absent for someone who may not mark it.
   fixUrl?: string | null;
+  // The incident's "This is normal for my app" page; null or absent for someone who may not mark, or
+  // when nothing in the incident can be marked (decision 057).
+  normalUrl?: string | null;
+  // How many things this project marked normal, and the page that lists them.
+  marks?: { count: number; url: string };
 }
 
 // The page behind the "I fixed this" button. It asks for a Confirm press: a mail scanner that opens
@@ -255,6 +267,10 @@ export function renderIncidentEmail(input: AlertEmailInput): RenderedEmail {
 
   const notes = [...(input.cameBack ? [CAME_BACK_TEXT] : []), ...(escalation ? [escalation] : [])];
   const fixNote = "Already fixed it? You will be asked to confirm. We email you if it comes back.";
+  const normalNote = "Expected? You will see what goes quiet before you confirm.";
+  const marksLine = input.marks && input.marks.count > 0
+    ? `${input.marks.count} ${input.marks.count === 1 ? "thing is" : "things are"} marked normal on this project.`
+    : null;
 
   const text = [
     `${sev.toUpperCase()} SEVERITY: ${heading}`,
@@ -272,7 +288,9 @@ export function renderIncidentEmail(input: AlertEmailInput): RenderedEmail {
     "",
     `Open the dashboard: ${input.dashboardUrl}`,
     ...(input.fixUrl ? ["", `I fixed this: ${input.fixUrl}`, fixNote] : []),
+    ...(input.normalUrl ? ["", `This is normal for my app: ${input.normalUrl}`, normalNote] : []),
     "",
+    ...(marksLine ? [`${marksLine} Review: ${input.marks!.url}`] : []),
     "You get this email because you are a member of this Supahound workspace.",
     `Change which severities email you in project settings: ${input.settingsUrl}`,
   ].join("\n");
@@ -328,8 +346,11 @@ ${input.fixUrl ? `<table role="presentation" cellpadding="0" cellspacing="0" bor
 <td style="border-radius:6px;border:1px solid #94a3b8"><a href="${escapeHtml(input.fixUrl)}" style="display:inline-block;padding:11px 20px;font-size:15px;font-weight:600;color:#0f172a;text-decoration:none;border-radius:6px">I fixed this</a></td>
 </tr></table>
 <p style="margin:8px 0 0;font-size:13px;line-height:1.5;color:#64748b">${escapeHtml(fixNote)}</p>` : ""}
+${input.normalUrl ? `<p style="margin:16px 0 0;font-size:15px;line-height:1.5"><a href="${escapeHtml(input.normalUrl)}" style="color:#0f172a;font-weight:600">This is normal for my app</a></p>
+<p style="margin:4px 0 0;font-size:13px;line-height:1.5;color:#64748b">${escapeHtml(normalNote)}</p>` : ""}
 </td></tr>
 <tr><td style="padding:20px 32px;border-top:1px solid #e2e8f0;font-size:12px;line-height:1.6;color:#64748b">
+${marksLine ? `${escapeHtml(marksLine)} <a href="${escapeHtml(input.marks!.url)}" style="color:#64748b">Review</a><br>` : ""}
 You get this email because you are a member of this Supahound workspace.
 <a href="${settings}" style="color:#475569;text-decoration:underline">Change which severities email you</a> in project settings.
 </td></tr>

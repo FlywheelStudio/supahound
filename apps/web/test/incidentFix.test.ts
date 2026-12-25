@@ -1,7 +1,7 @@
 import type { ProjectRole } from "@supahound/core/db/people";
 import { projectId, tenantId } from "@supahound/core/tenancy/scope";
 import { describe, expect, it } from "vitest";
-import { renderFixedEmail } from "../lib/email/incidentFixed";
+import { renderFixedEmail } from "../lib/email/markNotice";
 import {
   canMarkFixed, fixedLine, fixedNotice, fixedPagePath, fixNoticeFrom, handleMarkFixed, handleUndoFixed, incidentTitle,
 } from "../lib/incidentFix";

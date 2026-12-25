@@ -1,6 +1,7 @@
 # 050: Service-role alerts without an ASN: network names, repeat suppression, expected networks
 
 Amended by 052: a repeat must also cover the same tables, functions and buckets, and a problem that came back after "I fixed this" is never suppressed.
+Amended by 057: a network is marked from "This is normal for my app" and listed on Settings → Marked normal. A critical incident no longer offers it.
 
 Date: 2026-11-24 · Issues #184, #185 · Builds on 003 (network memory), 030 (alert email), 045 (detection settings)
 

@@ -5,7 +5,7 @@ import type { ProjectId, TenantId } from "@supahound/core/tenancy/scope";
 // project, so a link is the whole state: nothing is remembered in a cookie or browser storage.
 // Pure functions, so every branch is testable without a browser.
 
-export type ProjectPage = "dashboard" | "incidents" | "posture" | "findings" | "general" | "notifications" | "plan" | "people";
+export type ProjectPage = "dashboard" | "incidents" | "posture" | "findings" | "general" | "notifications" | "plan" | "people" | "normal";
 export type WorkspacePage = "overview" | "projects" | "billing" | "settings";
 
 const PROJECT_SUFFIX: Record<ProjectPage, string> = {
@@ -17,6 +17,7 @@ const PROJECT_SUFFIX: Record<ProjectPage, string> = {
   notifications: "/settings/notifications",
   plan: "/settings/plan",
   people: "/settings/people",
+  normal: "/settings/normal",
 };
 
 export function projectPath(tenant: TenantId, project: ProjectId, page: ProjectPage = "dashboard"): string {
@@ -26,6 +27,11 @@ export function projectPath(tenant: TenantId, project: ProjectId, page: ProjectP
 // One incident's detail page (issue #44). The nav marks "Incidents" as current there.
 export function incidentPath(tenant: TenantId, project: ProjectId, incident: string): string {
   return `${projectPath(tenant, project, "incidents")}/${incident}`;
+}
+
+// Where one cause of an incident is marked normal (decision 057). The alert email links here.
+export function markNormalPath(tenant: TenantId, project: ProjectId, incident: string): string {
+  return `${incidentPath(tenant, project, incident)}/normal`;
 }
 
 export function workspacePath(tenant: TenantId, page: WorkspacePage = "overview"): string {
@@ -54,7 +60,7 @@ export function projectNav(tenant: TenantId, project: ProjectId, active: Project
   const p = (page: ProjectPage, label: string) => item(label, projectPath(tenant, project, page), page === active, SOON.has(page));
   return [
     { label: null, items: [p("dashboard", "Dashboard"), p("incidents", "Incidents"), p("posture", "Posture"), p("findings", "Security scan")] },
-    { label: "Settings", items: [p("general", "General"), p("notifications", "Notifications"), p("plan", "Plan & billing"), p("people", "People")] },
+    { label: "Settings", items: [p("general", "General"), p("notifications", "Notifications"), p("normal", "Marked normal"), p("plan", "Plan & billing"), p("people", "People")] },
   ];
 }
 

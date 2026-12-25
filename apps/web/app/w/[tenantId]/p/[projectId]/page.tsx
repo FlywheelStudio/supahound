@@ -1,5 +1,6 @@
 import { needsEnterprise, PRICE_LABEL } from "@supahound/core/billing/policy";
 import { getPostureScan, listPostureFindings } from "@supahound/core/db/posture";
+import { countNormalMarks } from "@supahound/core/db/normalMarks";
 import { listOpenIncidents } from "@supahound/core/db/repo";
 import { publicTableSet } from "@supahound/core/db/detectionSettings";
 import { acceptedAsPublic, countBySeverity } from "@supahound/core/posture/findings";
@@ -39,6 +40,7 @@ export default async function ProjectDashboard({
     scan: await getPostureScan(tx, p.id),
     posture: await listPostureFindings(tx, p.id),
     publicTables: await publicTableSet(tx, p.id),
+    marks: await countNormalMarks(tx, p.id),
   }));
   const posture = postureState(d.extra.scan);
   // Findings accepted by an intentionally public mark (decision 045) are not open: not counted, not listed here.
@@ -79,6 +81,13 @@ export default async function ProjectDashboard({
           <Stat label="Plan" value={tier.tier === "pro" ? "Pro" : "Starter"} detail={`${PRICE_LABEL[tier.tier]} per month`} />
         )}
       </section>
+
+      {d.extra.marks > 0 && (
+        <p className="mb-6 text-sm text-slate-600">
+          {d.extra.marks === 1 ? "1 thing" : `${d.extra.marks} things`} marked normal ·{" "}
+          <Link href={projectPath(tenant, p.id, "normal")} className="underline">Review</Link>
+        </p>
+      )}
 
       {tier && needsEnterprise(tier.requests30d) && (
         <p className="mb-6 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">

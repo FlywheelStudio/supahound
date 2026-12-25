@@ -5,6 +5,7 @@ import type { IncidentStatus } from "@supahound/core/db/repo";
 const STATUS: Record<IncidentStatus, { label: string; className: string }> = {
   open: { label: "Open", className: "border-red-300 text-red-800" },
   fixed: { label: "Marked fixed", className: "border-emerald-300 text-emerald-800" },
+  normal: { label: "Marked normal", className: "border-sky-300 text-sky-800" },
   resolved: { label: "Went quiet", className: "border-slate-300 text-slate-600" },
 };
 

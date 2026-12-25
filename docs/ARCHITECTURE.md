@@ -148,6 +148,8 @@ by path, such as `@supahound/core/db/repo`. No build step sits between them.
    project's threshold that has not been emailed at its severity, one email per member, and marks it
    (decision 030; `alerts/email.ts` renders it). A failed send stays pending for the next poll.
    People who may mark incidents fixed get their own one-use link (decision 052).
+   Owners and Admins also get a link to the "This is normal for my app" page; it needs sign-in
+   (decision 057). Incidents fully covered by marks are not open and do not email.
 
 **Heartbeat** (issues #133 and #159, `poller/heartbeat.ts`). Two crons check Supahound's own
 polling through the scheduler role, which reads `poll_runs (status, finished_at)` and no other
@@ -293,7 +295,7 @@ Objects are keyed `logs/YYYY/MM/DD/HH/<ms>-<uuid>.ndjson` (UTC). Self-hosters ma
 | `data_job` | poller (queue) | `tenant_id`, `paying`, `purged`, `connections_deleted`, `projects_deleted`, `resolved`, `incidents`, `findings`, `pollRuns`, `oauthStates` | Daily data job: retention and purge counts |
 | `data_job_done` | poller (queue) | `tenant_id` | Data job finished |
 | `data_job_crashed` | poller (queue) | `tenant_id` | Data job threw; retried |
-| `incident_fixed_email_failed` | web | `project_id`, `failed` | Emails about an incident marked fixed from an email link did not all send |
+| `project_notice_email_failed` | web | `project_id`, `failed` | Emails to a project's people about a mark (fixed by email link, or normal) did not all send |
 | `close_workspace_failed` | web | `tenant_id` | Closing a workspace failed before anything closed |
 | `billing_return_failed` | web | `tenant_id` | The Stripe return page could not sync billing |
 | `billing_sync_failed` | web | `tenant_id` | A billing sync after a change failed |

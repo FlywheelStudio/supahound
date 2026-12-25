@@ -160,9 +160,12 @@ test.describe("UAT: posture scan", () => {
 
     await settled(page);
     await page.getByRole("button", { name: "Mark public.prices intentionally public" }).click();
-    await expect(page).toHaveURL(`${postureUrl}?public=marked#public-tables`);
-    await expect(page.getByRole("status")).toHaveText(/Marked intentionally public/);
-    await expect(page.getByRole("list", { name: "Tables marked intentionally public" })).toContainText("public.prices");
+    const listUrl = `/w/${tenant}/p/${ids.Shop}/settings/normal`;
+    await expect(page).toHaveURL(`${listUrl}?normal=marked`);
+    await expect(page.getByRole("status")).toHaveText(/Marked normal/);
+    await expect(page.getByRole("list", { name: "Marked normal" })).toContainText("public.prices");
+    await page.goto(postureUrl);
+    await expect(page.getByRole("region", { name: "Intentionally public tables" })).toContainText("1 table is marked.");
     const prices = page.getByRole("list", { name: "Posture findings" }).getByRole("listitem").filter({ hasText: "public.prices" });
     await expect(prices).toContainText("Accepted (intentionally public)");
     // The accepted finding no longer counts; orders (writes open) still does.
@@ -181,22 +184,25 @@ test.describe("UAT: posture scan", () => {
     await addViewer(tenant, await userIdFor(memberEmail));
     await member.goto(postureUrl);
     await expect(member.getByText("Only the project's owners and admins can mark a table intentionally public.")).toBeVisible();
-    await expect(member.getByRole("button", { name: /intentionally public|Unmark/ })).toHaveCount(0);
+    await expect(member.getByRole("button", { name: /intentionally public/ })).toHaveCount(0);
     await settled(member);
     await member.evaluate((html) => {
       document.body.insertAdjacentHTML("beforeend", html);
       const form = document.body.lastElementChild as HTMLFormElement;
-      form.querySelector<HTMLInputElement>("input[name=table]")!.value = "orders";
+      form.querySelector<HTMLInputElement>("input[name=name]")!.value = "orders";
       form.requestSubmit();
     }, ownerForm);
-    await expect(member).toHaveURL(/public=role/);
+    await expect(member).toHaveURL(/normal=role/);
     await expect(member.getByRole("status")).toHaveText(/Only the project's owners and admins/);
     expect(await adminQuery("SELECT table_name FROM supahound.public_tables WHERE tenant_id = $1", [tenant])).toEqual(marked);
     await member.close();
 
-    // Unmark restores the open finding.
-    await page.getByRole("button", { name: "Unmark public.prices" }).click();
-    await expect(page).toHaveURL(`${postureUrl}?public=unmarked#public-tables`);
+    // Removing the mark restores the open finding.
+    await page.goto(listUrl);
+    await settled(page);
+    await page.getByRole("button", { name: "Remove public.prices" }).click();
+    await expect(page).toHaveURL(`${listUrl}?normal=removed`);
+    await page.goto(postureUrl);
     await expect(page.getByRole("main")).not.toContainText("Accepted (intentionally public)");
     await expect(page.getByRole("region", { name: "Scan status" })).toContainText("1 critical · 1 medium");
     expect(await adminQuery("SELECT 1 FROM supahound.public_tables WHERE tenant_id = $1", [tenant])).toEqual([]);
