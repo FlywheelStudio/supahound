@@ -120,11 +120,9 @@ export default async function Projects({
   const watchedRefs = new Set(data.watched.filter((p) => !p.removal).map((p) => p.supabaseRef));
   const mayRemove = (p: ProjectSummary) => canRemoveProject(p.role, data.role);
   const removing: ProjectSummary | undefined = query.remove ? data.watched.find((p) => p.id === query.remove && mayRemove(p) && !p.removal) : undefined;
-  const plural = query.added === "1" ? "" : "s";
   const errorText = messageFor(ERRORS, query.error);
   const notice = query.connected ? { tone: "ok", text: "Supabase connected. Choose the projects to watch." }
     : query.added === "0" ? { tone: "ok", text: "Those projects are already watched." }
-    : query.added ? { tone: "ok", text: `Watching ${query.added} new project${plural}. The first poll runs within a few minutes.` }
     : query.removed ? { tone: "ok", text: "Removal scheduled. The project's dates are below; you can keep it until it is deleted." }
     : query.kept ? { tone: "ok", text: "Project kept. Its removal is canceled." }
     : errorText ? { tone: "error", text: errorText }

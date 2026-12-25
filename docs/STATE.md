@@ -19,6 +19,7 @@ This file tracks only what is in progress and what is done.
 | Security review follow-ups: explicit actor, role-gated writes, bounded polls, invite limits, sign-in confirm page, cookie flags | #203–#209 | Built 2026-12-24; not deployed | Erik approves three production migrations, in the order in decision 051; a live `pnpm scan --project` run checks the new rollup SQL first | [decisions/051](decisions/051-explicit-actor-and-role-gated-writes.md) |
 | Sign-up: three questions, and the path from the email to the first watched project | #213, #214 | Built 2026-12-25; not deployed. The questions are off until the operator turns them on | #210 first; Erik approves migration `20261228000000_signup_answers` (apply it before both Workers) and the privacy policy text before the questions go on | [features/signup.md](features/signup.md), decision 053 |
 | Trial starts at the first watched project | #221 | Built 2026-12-25; not deployed; no migration | #217 first; Erik approves the billing terms, here and on the site | decision 055 |
+| Setup check page and test alert | #226 | Built 2026-12-25; not deployed | #217, #218 and #222 first; Erik approves migration `20261228010000_alert_tests` (apply it before both Workers) | [features/signup.md](features/signup.md), decision 056 |
 
 ## Completed
 

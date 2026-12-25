@@ -1,7 +1,7 @@
 import type { Role } from "@supahound/core/db/user";
 import { ManagementApiError, type SupabaseProject } from "@supahound/core/supabase/management";
 import { OAuthError } from "@supahound/core/supabase/oauth";
-import { connectionId, tenantId } from "@supahound/core/tenancy/scope";
+import { connectionId, projectId, tenantId } from "@supahound/core/tenancy/scope";
 import { describe, expect, it } from "vitest";
 import { handleWatch, keepOutcome, MAX_PICK, picksPath, removalOutcome, submittedRefs, type WatchDeps } from "../lib/picker";
 
@@ -20,7 +20,7 @@ function deps(over: Partial<WatchDeps> & { role?: Role } = {}) {
   const d: WatchDeps = {
     prepare: async () => { log.push("prepare"); return { role: over.role ?? "owner", token: "tok" }; },
     list: async () => { log.push("list"); return API; },
-    insert: async (_c, ps) => { log.push("insert"); inserted.push(ps); return ps.map((p) => p.ref); },
+    insert: async (_c, ps) => { log.push("insert"); inserted.push(ps); return ps.map((_, i) => projectId(`bbbbbbbb-0000-4000-8000-00000000000${i}`)); },
     ...over,
   };
   return { d, log, inserted };
@@ -30,7 +30,7 @@ describe("handleWatch", () => {
   it("inserts only refs Supabase returned, with Supabase's names", async () => {
     const { d, inserted } = deps();
     const path = await handleWatch(T, C, [SHOP, "forgedforgedforgedfo"], d);
-    expect(path).toBe(`/w/${T}/projects?added=1`);
+    expect(path).toBe(`/w/${T}/p/bbbbbbbb-0000-4000-8000-000000000000/setup?added=1`);
     expect(inserted).toEqual([[{ ref: SHOP, name: "Shop" }]]);
   });
 

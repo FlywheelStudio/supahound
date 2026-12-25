@@ -341,6 +341,7 @@ All tables live in schema `supahound` and carry `tenant_id`.
 | `project_subscriptions` | One Stripe subscription per watched project: tier, status, period end; kept as payment history when the project is removed (decision 041) |
 | `account_closures` | A closed workspace: when it closed, when its paid period ends, when its history may be purged and when it was (decision 037). Never deleted after the purge |
 | `signup_answers` | The three sign-up answers per workspace: role, kind of business, company size (decision 053). The owner and the system read it; never updated |
+| `alert_tests` | The newest test alert per person per project: asked, sent, confirmed (decision 056). A person reaches only their own row; the poller sends |
 
 Data controls (decision 037): once a day at 00:40 UTC the poller enqueues a `data` message per
 tenant. For a workspace that does not pay, the job deletes incidents, findings and poll runs past

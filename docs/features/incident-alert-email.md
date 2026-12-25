@@ -18,6 +18,8 @@ role on the project (decision 036, since #24). The email shows:
 Owners and admins choose per project which severities email: every incident (default), medium and
 above, high and above, critical only, or off. Members see the setting.
 
+A person can send themselves a test alert from the project's Setup check page (decision 056).
+
 ## How it works
 
 1. **Addresses.** `memberships.email`, copied from the verified JWT: at workspace creation

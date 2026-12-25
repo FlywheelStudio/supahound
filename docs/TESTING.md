@@ -220,6 +220,7 @@ Scenario IDs are stable. Add new ones at the end. Use the "UAT scenario" issue t
 | UAT-W71 | "Check your email" shows the address (not in the URL), sends again, and takes another address; the sign-up wording stays |
 | UAT-W72 | A signed-out user who opens a workspace page returns to it after sign-in |
 | UAT-W73 | An owner starts connecting a second Supabase organization from the project picker |
+| UAT-W74 | A new project opens its Setup check page, which updates by itself after the first poll; the test alert goes to the person who asked, and only their press on the page from its link confirms it (`setupCheck.uat.spec.ts`, decision 056) |
 
 ### Billing (automated, `apps/web/e2e/specs/billing.uat.spec.ts` and `projectBilling.uat.spec.ts`, decisions 028 and 041)
 

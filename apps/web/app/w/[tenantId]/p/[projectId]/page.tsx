@@ -61,7 +61,9 @@ export default async function ProjectDashboard({
     <Shell tenant={tenant} role={d.role} projects={d.projects} tiers={d.tiers} billingOn={billingOn} active={{ kind: "project", project: p, page: "dashboard" }}>
       <header className="mb-6">
         <h1 className="text-2xl font-semibold">{p.name}</h1>
-        <p className="font-mono text-xs text-slate-500">{p.supabaseRef}</p>
+        <p className="font-mono text-xs text-slate-500">
+          {p.supabaseRef} · <Link href={projectPath(tenant, p.id, "setup")} className="font-sans underline">Setup check</Link>
+        </p>
       </header>
       {joined && <Notice tone="ok">You joined {p.name} as {ROLE_LABEL[d.projectRole]}.</Notice>}
       {p.removal && (

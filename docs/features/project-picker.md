@@ -7,8 +7,7 @@ Issue #9. Decisions 022 and 023. Part of the web app ([wip/web-app.md](../wip/we
 Connect Supabase brings owners and admins to `/w/<tenant>/projects`. They see the Supabase
 projects each connection can reach, tick the ones to watch, and remove watched ones. The page
 states the price per project, and connects another Supabase organization. Members see
-the watched list only. A new project shows "waiting for first poll" on the overview until the
-poller runs.
+the watched list only. Adding projects opens the first one's Setup check page (decision 056).
 
 ## How it works
 

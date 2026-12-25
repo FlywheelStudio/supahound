@@ -16,6 +16,7 @@ const TABLES = [
   "scan_domain_links",
   "account_closures",
   "signup_answers",
+  "alert_tests",
   "security_events",
   "public_tables",
   "expected_networks", "service_role_network_names",

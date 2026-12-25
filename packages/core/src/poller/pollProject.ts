@@ -1,3 +1,4 @@
+import { sendAlertTests } from "./alertTests.js";
 import { createHash } from "node:crypto";
 import { alertDue, dashboardOnly, renderIncidentEmail, REPEAT_WINDOW_DAYS, repeatSuppressible, type RenderedEmail } from "../alerts/email.js";
 import type { Pool } from "pg";
@@ -553,6 +554,7 @@ async function runPoll(scope: ProjectScope, deps: PollDeps, started: { runId: st
 
   // 6. Email pending alerts, after the save, so an email never describes unsaved state.
   const emailed = await sendPendingAlerts(scope, deps);
+  await sendAlertTests(scope, deps);
 
   if (partial) return { status: "unable_to_assess", errorCode: "rollup_partial" };
   return { status: "ok", findings: findings.length, notified: explained.size, emailed };

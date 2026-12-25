@@ -5,7 +5,7 @@ import { templateExplanation } from "@supahound/core/explainer/template";
 import { queryReadOnly, SqlQueryError } from "@supahound/core/ownership/client";
 import { querySecurityAdvisor } from "@supahound/core/posture/advisor";
 import { ownershipFromColumns } from "@supahound/core/ownership/ownership";
-import { pollProject } from "@supahound/core/poller/pollProject";
+import { pollProject, type OutgoingEmail } from "@supahound/core/poller/pollProject";
 import { projectScope, tenantId } from "@supahound/core/tenancy/scope";
 import { TokenVault } from "@supahound/core/vault/vault";
 import pg from "pg";
@@ -163,7 +163,7 @@ export async function setPosture(ref: string, catalog: Record<string, unknown>[]
 // One poll of an existing project with the posture scan on, through core's real read-only SQL and
 // Security Advisor clients pointed at the fake Management API. Logs are empty; ownership is read
 // from no policies.
-export async function pollWithPosture(tenant: string, project: string, now = new Date()): Promise<void> {
+export async function pollWithPosture(tenant: string, project: string, now = new Date(), send?: (m: OutgoingEmail) => Promise<void>): Promise<void> {
   const app = new pg.Pool({ connectionString: process.env.E2E_APP_DB_URL, max: 2 });
   const vault = TokenVault.fromEnv({ SUPAHOUND_MASTER_KEYS: process.env.E2E_MASTER_KEYS });
   const baseUrl = process.env.E2E_MGMT_URL;
@@ -172,6 +172,7 @@ export async function pollWithPosture(tenant: string, project: string, now = new
       app, vault, now: () => now,
       queryLogs: async () => [],
       queryPolicies: async () => [],
+      alerts: send ? { send, from: { email: "alerts@supahound.example", name: "Supahound alerts" }, appUrl: "https://app.supahound.example" } : null,
       posture: {
         querySql: (q, o) => queryReadOnly(q, { ...o, baseUrl }),
         queryAdvisor: (ref, o) => querySecurityAdvisor(ref, { ...o, baseUrl }),

@@ -45,8 +45,10 @@ test.describe("UAT: choose the projects Supahound watches", () => {
     await page.getByLabel(/Shop/).check();
     await page.getByRole("button", { name: "Watch selected projects" }).click();
     await expect(page.getByRole("status")).toHaveText(/Watching 1 new project/);
-    await expect(page.getByRole("list", { name: "Watched projects" })).toContainText("Shop");
+    await expect(page.getByRole("heading", { name: "Setup check" })).toBeVisible();
     expect(await watchedRefs(tenant)).toEqual([SHOP]);
+    await page.goto(`/w/${tenant}/projects`);
+    await expect(page.getByRole("list", { name: "Watched projects" })).toContainText("Shop");
 
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Overview" }).click();
     await expect(page.getByRole("listitem").filter({ hasText: "Shop" })).toContainText("Starting");

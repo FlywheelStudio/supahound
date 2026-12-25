@@ -27,10 +27,7 @@ test.describe("UAT: incident alert email", () => {
     await expect(page.getByRole("status")).toHaveText(/Watching 1 new project/);
     await settled(page);
 
-    // The threshold lives in the project's settings (issue #98): project → Notifications.
-    await page.getByRole("list", { name: "Watched projects" }).getByRole("link", { name: "Shop", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Shop" })).toBeVisible();
-    await settled(page);
+    // The threshold lives in the project's settings (issue #98): Setup check → Notifications.
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Notifications" }).click();
     await expect(page).toHaveURL(/\/p\/[0-9a-f-]{36}\/settings\/notifications$/);
 
