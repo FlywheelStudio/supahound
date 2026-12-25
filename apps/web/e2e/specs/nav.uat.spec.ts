@@ -99,7 +99,13 @@ test.describe("UAT: project navigation", () => {
     await page.goto(`${base}/findings`);
     await expect(page.getByRole("heading", { name: "Security scan", exact: true })).toBeVisible();
     await expect(page.getByRole("main")).toContainText("No domain is linked");
-    await expect(nav(page).getByRole("link", { name: "Security scan" })).not.toContainText("Soon");
+    // It is the second view of Exposures (issue #236); the sidebar keeps Exposures current on both.
+    await expect(nav(page).getByRole("link", { name: "Exposures" })).toHaveAttribute("aria-current", "page");
+    const views = page.getByRole("navigation", { name: "Exposures" });
+    await expect(views.getByRole("link", { name: "Security scan" })).toHaveAttribute("aria-current", "page");
+    await views.getByRole("link", { name: "Posture" }).click();
+    await expect(page).toHaveURL(`${base}/posture`);
+    await expect(nav(page).getByRole("link", { name: "Exposures" })).toHaveAttribute("aria-current", "page");
   });
 
   test("UAT-W21 a project ID from another workspace is a 404, and so is a made-up one", async ({ page, browser }) => {

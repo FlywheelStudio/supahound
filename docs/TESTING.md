@@ -183,7 +183,7 @@ Scenario IDs are stable. Add new ones at the end. Use the "UAT scenario" issue t
 | UAT-W17 | The owner's address is on file; every incident emails by default; the owner raises the threshold (`alerts.uat.spec.ts`) |
 | UAT-W18 | A viewer sees the threshold but cannot change it, even by replaying the owner's form; visiting records the member's address |
 | UAT-W19 | The owner opens a project from the overview and switches projects from the dropdown (`nav.uat.spec.ts`) |
-| UAT-W20 | Project settings: General with Remove, Notifications with SMS Coming soon, Plan, People (live since #24); Soon badge on Security scan |
+| UAT-W20 | Project settings: General with Remove, Notifications with SMS Coming soon, Plan, People (live since #24); Exposures opens Posture and Security scan, and stays current on both (#236) |
 | UAT-W21 | A project ID from another workspace, a made-up ID and a malformed ID are each a 404 |
 | UAT-W22 | A viewer opens every project page but gets no Add project, no Remove and no alert form |
 | UAT-W23 | The incident list shows 30 days of open and resolved incidents, newest first, in keyset pages; a 31-day-old resolved one is gone (`incidents.uat.spec.ts`) |
@@ -519,5 +519,6 @@ Stripe is the fake in `apps/web/e2e/support/fakeStripe.ts`, reached through the 
 | The recovery email names unread logs (#225) | `uncheckedSpans` returns nothing | 2 Postgres tests fail |
 | Unmonitored projects lead the overview (#231) | `groupOf` skips the monitoring check | 2 web unit tests fail |
 | The summary line leads with the worst (#231) | `monitoredSummary` ignores unmonitored projects | 1 web unit test fail |
+| Exposures stays current on both views (#236) | `projectNav` ignores `findings` | 1 web unit test fails |
 
 Older mutation checks (RLS, vault, OAuth, ZDR guard, windows) are listed in each WIP doc's build log.

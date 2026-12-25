@@ -21,6 +21,7 @@ This file tracks only what is in progress and what is done.
 
 | Item | Issue | Shipped | Docs |
 | --- | --- | --- | --- |
+| Exposures: Posture and Security scan as two views of one navigation item | #236 | 2026-12-25, PR into `develop`; not deployed | [features/project-navigation.md](features/project-navigation.md) |
 | Overview: how many projects are monitored, unmonitored projects first | #231 | 2026-12-25, PR into `develop`; not deployed | [features/service-status.md](features/service-status.md) |
 | Email when a project's monitoring stops for 30 minutes and when it recovers | #225 | 2026-12-25, PR into `develop`; not deployed; needs migration `20261227000000_outage_email` first | [features/service-status.md](features/service-status.md), decision 054 |
 | Project dashboard: incidents first, 24-hour activity with unchecked hours marked, phone menu | #219 | 2026-12-25, PR into `develop`; not deployed | [features/project-dashboard.md](features/project-dashboard.md) |
