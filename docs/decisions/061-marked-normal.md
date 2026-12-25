@@ -1,8 +1,8 @@
-# 057: "This is normal for my app" marks one named cause, behind sign-in, and is never quiet about it
+# 061: "This is normal for my app" marks one named cause, behind sign-in, and is never quiet about it
 
 Date: 2026-12-26 · Issue #223 · Builds on 045 (public tables), 050 (expected networks), 052 ("I fixed this")
 
-Amended by 058: functions and buckets can be marked too, for 90 days.
+Amended by 062: functions and buckets can be marked too, for 90 days.
 
 ## Context
 
@@ -46,5 +46,5 @@ The incident also stayed open after the mark, so it still looked unanswered.
 
 - No migration. Marks made before this change count at once: open incidents they fully cover read as
   "Marked normal".
-- Network and table marks have no end date. #223 left functions and buckets out; decision 058 adds them.
+- Network and table marks have no end date. #223 left functions and buckets out; decision 062 adds them.
 - The Posture and Notifications pages no longer list marks; they link to the one list.

@@ -50,7 +50,7 @@ export default async function IncidentDetail({
   if (!id) notFound();
   const d = await loadProjectPage(params, async (tx, p) => {
     const incident = await getIncident(tx, p.id, id, { now: new Date(), days: (await historyWindow(tx)).incidentDays });
-    // The service-role detector's network names (decision 050), and what "normal" could cover (decision 057).
+    // The service-role detector's network names (decision 050), and what "normal" could cover (decision 061).
     const service = incident?.detectors.includes("service_role_misuse") ?? false;
     return {
       incident,

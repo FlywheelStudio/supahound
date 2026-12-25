@@ -18,9 +18,9 @@ export const TARGET = (f: string) =>
      WHEN 'storage_listing' THEN ${f}.evidence->>'bucketFingerprint' END`;
 
 // Every finding of incident alias `i` is something this project's Owners or Admins marked normal
-// (decision 057): a read of a table marked public, or the service-role key on an expected network with
+// (decision 061): a read of a table marked public, or the service-role key on an expected network with
 // no signal beyond the network. Or, until the mark ends, a call to a marked function or a listing of a
-// marked bucket, unless it was a burst (decision 058). One finding outside the marks, and the incident
+// marked bucket, unless it was a burst (decision 062). One finding outside the marks, and the incident
 // is not normal.
 export const LIVE_MARK = (f: string, kinds: string, name: string) =>
   `EXISTS (SELECT 1 FROM supahound.normal_marks k WHERE k.tenant_id = ${f}.tenant_id AND k.project_id = ${f}.project_id

@@ -1,4 +1,4 @@
--- "This is normal for my app" for functions and storage buckets, with an end date (decision 058).
+-- "This is normal for my app" for functions and storage buckets, with an end date (decision 062).
 --
 -- normal_marks: one named cause a project's Owners or Admins marked normal. Unlike public_tables and
 --   expected_networks, a mark here silences no detector: findings are still stored, and the incident

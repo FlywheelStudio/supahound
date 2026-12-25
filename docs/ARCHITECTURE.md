@@ -149,7 +149,7 @@ by path, such as `@supahound/core/db/repo`. No build step sits between them.
    (decision 030; `alerts/email.ts` renders it). A failed send stays pending for the next poll.
    People who may mark incidents fixed get their own one-use link (decision 052).
    Owners and Admins also get a link to the "This is normal for my app" page; it needs sign-in
-   (decision 057). Incidents fully covered by marks are not open and do not email.
+   (decision 061). Incidents fully covered by marks are not open and do not email.
 
 **Heartbeat** (issues #133 and #159, `poller/heartbeat.ts`). Two crons check Supahound's own
 polling through the scheduler role, which reads `poll_runs (status, finished_at)` and no other
@@ -331,7 +331,7 @@ All tables live in schema `supahound` and carry `tenant_id`.
 | `scan_domain_links` | A verified scan domain → the one project it belongs to (decision 040) |
 | `public_tables` | Tables in `public` a project's Owners or Admins marked intentionally public: detector 11 skips them, the Posture page shows their read findings as accepted (decision 045) |
 | `expected_networks` | Networks a project's Owners or Admins marked as expected, by normalized name: detector 4 raises no network signal for them; a browser, app or manual tool still alerts (decision 050) |
-| `normal_marks` | Functions and buckets a project's Owners or Admins marked normal, for at most 90 days: findings are still stored, incidents they fully cover do not email (decision 058) |
+| `normal_marks` | Functions and buckets a project's Owners or Admins marked normal, for at most 90 days: findings are still stored, incidents they fully cover do not email (decision 062) |
 | `incident_fixes`, `incident_fix_links` | "I fixed this" marks on incidents and whether the problem came back; the one-use email links, as token hashes, which only the system can read (decision 052) |
 | `audit_log` | Every query and model call, append-only |
 | `security_events` | Supahound's own security events: sign-ins, invites, role changes, connections, project changes, closing, data deletion; actor, action, target, result; IDs and enums only. Workspace owners read it (RLS); append-only for signed-in users; 90 days (a year on Enterprise, decision 048) once the workspace stops paying (decision 044) |

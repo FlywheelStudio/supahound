@@ -10,7 +10,7 @@ import type { Finding } from "../../src/detectors/finding.js";
 import { projectScope, verifiedUserId, type ProjectScope, type TenantId, type UserId } from "../../src/tenancy/scope.js";
 import { pgInfo, useDb } from "./harness.js";
 
-// Marks that end (issue #230, decision 058) against real Postgres with forced RLS: functions and
+// Marks that end (issue #230, decision 062) against real Postgres with forced RLS: functions and
 // buckets, the 90-day end, Keep, and the "Still normal?" email.
 
 const NOW = new Date();

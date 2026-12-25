@@ -6,7 +6,7 @@ import { env } from "cloudflare:workers";
 import type pg from "pg";
 import type { RenderedEmail } from "./email/magicLink";
 
-// Emails everyone with a role on the project about a mark someone made (decisions 052 and 057). Best
+// Emails everyone with a role on the project about a mark someone made (decisions 052 and 061). Best
 // effort: the mark is already saved and shows on the dashboard, so a failed email never undoes it.
 export async function tellProject(pool: pg.Pool, tenant: TenantId, project: ProjectId, mail: RenderedEmail): Promise<void> {
   const people = await withTenant(pool, tenant, (tx) => alertPeople(tx, project));
