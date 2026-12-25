@@ -1,4 +1,5 @@
 import { sendAlertTests } from "./alertTests.js";
+import { sendFirstScan } from "../onboarding/flow.js";
 import { createHash } from "node:crypto";
 import { alertDue, dashboardOnly, renderIncidentEmail, REPEAT_WINDOW_DAYS, repeatSuppressible, type RenderedEmail } from "../alerts/email.js";
 import type { Pool } from "pg";
@@ -555,6 +556,11 @@ async function runPoll(scope: ProjectScope, deps: PollDeps, started: { runId: st
   // 6. Email pending alerts, after the save, so an email never describes unsaved state.
   const emailed = await sendPendingAlerts(scope, deps);
   await sendAlertTests(scope, deps);
+  if (deps.alerts) {
+    // The follow-up email about the first scan (decision 057). It must not fail a saved poll.
+    await sendFirstScan(scope, { app: deps.app, alerts: deps.alerts }, now)
+      .catch(() => opsLog("onboarding_email_crashed", { tenant_id: scope.tenantId }));
+  }
 
   if (partial) return { status: "unable_to_assess", errorCode: "rollup_partial" };
   return { status: "ok", findings: findings.length, notified: explained.size, emailed };

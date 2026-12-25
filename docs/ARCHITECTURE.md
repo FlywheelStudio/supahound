@@ -284,6 +284,9 @@ Objects are keyed `logs/YYYY/MM/DD/HH/<ms>-<uuid>.ndjson` (UTC). Self-hosters ma
 | --- | --- | --- | --- |
 | `polls_enqueued` | poller (cron) | `count` | Every minute: project polls put on the queue |
 | `usage_enqueued` | poller (cron) | `count` | 00:20 UTC with billing on: usage counts queued |
+| `onboarding_emails_enqueued` | poller (cron) | `count` | Hourly at :10, billing on: workspaces to check for a follow-up email |
+| `onboarding_emails_done` | poller (queue) | `tenant_id`, `sent` | Follow-up emails of one workspace checked |
+| `onboarding_email_crashed` | poller (queue) | `tenant_id` | A follow-up email threw |
 | `data_jobs_enqueued` | poller (cron) | `count` | 00:40 UTC: data jobs queued |
 | `heartbeat` | poller and web (cron) | `status`, `sent`, `failed` | The staff heartbeat found a problem: email sent or throttled |
 | `heartbeat_crashed` | poller and web (cron) | none | The heartbeat check threw |
@@ -342,6 +345,7 @@ All tables live in schema `supahound` and carry `tenant_id`.
 | `account_closures` | A closed workspace: when it closed, when its paid period ends, when its history may be purged and when it was (decision 037). Never deleted after the purge |
 | `signup_answers` | The three sign-up answers per workspace: role, kind of business, company size (decision 053). The owner and the system read it; never updated |
 | `alert_tests` | The newest test alert per person per project: asked, sent, confirmed (decision 056). A person reaches only their own row; the poller sends |
+| `onboarding_emails` | Which follow-up emails a workspace got: claimed, sent, failed or skipped (decision 057). System only; no address |
 
 Data controls (decision 037): once a day at 00:40 UTC the poller enqueues a `data` message per
 tenant. For a workspace that does not pay, the job deletes incidents, findings and poll runs past

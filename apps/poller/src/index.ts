@@ -3,6 +3,8 @@ import { stripeGateway } from "@supahound/core/billing/stripeGateway";
 import { countDailyUsage } from "@supahound/core/billing/usage";
 import { billingMode } from "@supahound/core/db/billing";
 import { billedTenants, dataJobTenants, dueProjects } from "@supahound/core/db/repo";
+import { onboardingEmailTenants } from "@supahound/core/db/onboardingEmails";
+import { runOnboardingEmails } from "@supahound/core/onboarding/flow";
 import { runDataJob } from "@supahound/core/datacontrols/flow";
 import { opsLog as log } from "@supahound/core/logging/opsLog";
 import { explainerFor } from "@supahound/core/explainer/llm";
@@ -10,7 +12,7 @@ import { queryLogs } from "@supahound/core/logs/client";
 import { queryReadOnly } from "@supahound/core/ownership/client";
 import { querySecurityAdvisor } from "@supahound/core/posture/advisor";
 import { runHeartbeat } from "@supahound/core/poller/heartbeat";
-import { pollProject, type PollDeps, type PollOutcome } from "@supahound/core/poller/pollProject";
+import { pollProject, type AlertDeps, type PollDeps, type PollOutcome } from "@supahound/core/poller/pollProject";
 import { projectScope, tenantId as parseTenantId, type ProjectScope, type TenantId } from "@supahound/core/tenancy/scope";
 import { TokenVault } from "@supahound/core/vault/vault";
 import pg from "pg";
@@ -22,8 +24,10 @@ import pg from "pg";
 // Pools are created per invocation: Workers may not share I/O objects across requests.
 
 // A poll of one project; once a day with billing on, the usage count of one tenant (decision 028);
-// once a day, the data job of one tenant: retention, purge, expired records (decision 037).
-export type PollMessage = { tenantId: string; projectId: string } | { kind: "usage" | "data"; tenantId: string };
+// once a day, the data job of one tenant: retention, purge, expired records (decision 037); every
+// hour with billing on, the follow-up emails of one tenant (decision 057).
+export type PollMessage = { tenantId: string; projectId: string } | { kind: TenantJob; tenantId: string };
+export type TenantJob = "usage" | "data" | "emails";
 
 // The daily usage count runs at 00:20 UTC, after Supabase has the previous day's logs.
 export const USAGE_CRON = { hour: 0, minute: 20 };
@@ -42,7 +46,10 @@ export function isDataMinute(scheduledTime: number): boolean {
   return t.getUTCHours() === DATA_CRON.hour && t.getUTCMinutes() === DATA_CRON.minute;
 }
 
-function parseTenantMessage(body: unknown, want: "usage" | "data"): TenantId | null {
+// The follow-up emails are checked every hour at :10.
+export const isEmailMinute = (scheduledTime: number): boolean => new Date(scheduledTime).getUTCMinutes() === 10;
+
+function parseTenantMessage(body: unknown, want: TenantJob): TenantId | null {
   if (!body || typeof body !== "object") return null;
   const { kind, tenantId } = body as Record<string, unknown>;
   if (kind !== want || typeof tenantId !== "string") return null;
@@ -55,6 +62,7 @@ function parseTenantMessage(body: unknown, want: "usage" | "data"): TenantId | n
 
 export const parseUsageMessage = (body: unknown) => parseTenantMessage(body, "usage");
 export const parseDataMessage = (body: unknown) => parseTenantMessage(body, "data");
+export const parseEmailsMessage = (body: unknown) => parseTenantMessage(body, "emails");
 
 const QUEUE_SEND_LIMIT = 100;
 
@@ -73,7 +81,7 @@ export interface PollQueue {
   sendBatch(messages: Iterable<MessageSendRequest<PollMessage>>): Promise<unknown>;
 }
 
-export async function enqueueUsage(tenants: TenantId[], queue: PollQueue, kind: "usage" | "data" = "usage"): Promise<number> {
+export async function enqueueUsage(tenants: TenantId[], queue: PollQueue, kind: TenantJob = "usage"): Promise<number> {
   for (let i = 0; i < tenants.length; i += QUEUE_SEND_LIMIT) {
     await queue.sendBatch(tenants.slice(i, i + QUEUE_SEND_LIMIT).map((t) => ({ body: { kind, tenantId: t } })));
   }
@@ -99,8 +107,20 @@ export async function handleMessages(
   poll: (scope: ProjectScope) => Promise<PollOutcome>,
   usage?: (tenant: TenantId) => Promise<void>,
   data?: (tenant: TenantId) => Promise<void>,
+  emails?: (tenant: TenantId) => Promise<number>,
 ): Promise<void> {
   for (const msg of messages) {
+    const emailTenant = parseEmailsMessage(msg.body);
+    if (emailTenant) {
+      try {
+        log("onboarding_emails_done", { tenant_id: emailTenant, sent: emails ? await emails(emailTenant) : 0 });
+        msg.ack();
+      } catch {
+        log("onboarding_email_crashed", { tenant_id: emailTenant });
+        msg.retry();
+      }
+      continue;
+    }
     const dataTenant = parseDataMessage(msg.body);
     if (dataTenant) {
       try {
@@ -152,6 +172,10 @@ export default {
       if (billing === "stripe" && isUsageMinute(_controller.scheduledTime)) {
         log("usage_enqueued", { count: await enqueueUsage(await billedTenants(scheduler), env.POLL_QUEUE) });
       }
+      if (billing === "stripe" && isEmailMinute(_controller.scheduledTime)) {
+        const tenants = await onboardingEmailTenants(scheduler, new Date(_controller.scheduledTime));
+        log("onboarding_emails_enqueued", { count: await enqueueUsage(tenants, env.POLL_QUEUE, "emails") });
+      }
       // Every billing mode: retention and purges are privacy promises, not billing.
       if (isDataMinute(_controller.scheduledTime)) {
         const tenants = await dataJobTenants(scheduler, new Date(_controller.scheduledTime));
@@ -181,6 +205,11 @@ export default {
 
   async queue(batch, env): Promise<void> {
     const app = new pg.Pool({ connectionString: env.HYPERDRIVE_APP.connectionString, max: 5 });
+    const alerts: AlertDeps = {
+      send: (m) => env.EMAIL.send(m),
+      from: { email: env.EMAIL_FROM_ADDRESS, name: env.EMAIL_FROM_NAME },
+      appUrl: env.APP_URL,
+    };
     const deps: PollDeps = {
       app,
       vault: TokenVault.fromEnv({ SUPAHOUND_MASTER_KEYS: env.SUPAHOUND_MASTER_KEYS }),
@@ -199,11 +228,7 @@ export default {
       // Log gap (issue #133): one request count per poll window, beside the rollup.
       countRequests: true,
       // Incident alert email (decision 030): one email per incident per member.
-      alerts: {
-        send: (m) => env.EMAIL.send(m),
-        from: { email: env.EMAIL_FROM_ADDRESS, name: env.EMAIL_FROM_NAME },
-        appUrl: env.APP_URL,
-      },
+      alerts,
     };
     // Billing on: count yesterday's requests, set each project's tier, bill it from the next renewal.
     const usage = async (tenant: TenantId) => {
@@ -227,7 +252,8 @@ export default {
           ...(outcome.retention ?? {}),
         });
       };
-      await handleMessages(batch.messages, (scope) => pollProject(scope, deps), usage, data);
+      await handleMessages(batch.messages, (scope) => pollProject(scope, deps), usage, data,
+        async (tenant) => (await runOnboardingEmails({ app, alerts }, tenant, new Date())).sent);
     } finally {
       await app.end();
     }

@@ -41,7 +41,8 @@ test.describe("UAT: setup check", () => {
     await expect(alertTest).toHaveAttribute("data-state", "sent");
     await expect(page.getByRole("region", { name: "First security scan" })).toContainText("Found: no findings");
     await expect(page.getByText("You are being monitored")).toHaveCount(0);
-    expect(mail.map((m) => m.to)).toEqual([email]);
+    // The first finished scan sends its own email from the same poll (decision 057).
+    expect(mail.map((m) => [m.to, m.subject])).toEqual([[email, "[Test] Supahound alert for Shop"], [email, "Your first Supahound security scan is ready"]]);
 
     const link = new URL(/https?:\/\/\S+\/setup\?test=\S+/.exec(mail[0]!.text)![0]);
     // Someone else who opens the link confirms nothing.

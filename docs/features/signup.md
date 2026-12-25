@@ -1,7 +1,8 @@
 # Sign-up to the first watched project
 
 Issues #213 and #214. Decisions [053](../decisions/053-signup-questions.md),
-[055](../decisions/055-trial-starts-at-first-project.md) and [056](../decisions/056-setup-check-and-test-alert.md).
+[055](../decisions/055-trial-starts-at-first-project.md), [056](../decisions/056-setup-check-and-test-alert.md) and
+[057](../decisions/057-follow-up-emails.md).
 
 ## What it does
 
@@ -18,6 +19,9 @@ Issues #213 and #214. Decisions [053](../decisions/053-signup-questions.md),
 6. **"Finish setup" ends with the first watched project.** Email alerts are on from then (decision 030).
 7. **Setup check.** Adding projects opens this page for the first one, with links to the others. It shows the
    monitoring status, the first security scan and a test alert (decision 056).
+
+8. **Follow-up emails** (decision 057), each at most once per workspace: the first scan is ready; setup is
+   unfinished after 24 hours, with a link to the right step; the trial ends in 2 days, with the price.
 
 ## How it works
 
@@ -36,6 +40,10 @@ Issues #213 and #214. Decisions [053](../decisions/053-signup-questions.md),
   the data every 5 seconds, for 15 minutes at most.
 - **Test alert:** the page writes `supahound.alert_tests` (`packages/core/src/db/alertTests.ts`); the next poll that
   finishes sends it (`packages/core/src/poller/alertTests.ts`).
+
+- **Follow-up emails:** text in `packages/core/src/onboarding/emails.ts`, rules in `onboarding/flow.ts`, the
+  once-only record in `packages/core/src/db/onboardingEmails.ts`. The poll that finishes the first scan sends
+  that one. The poller's cron checks the other two every hour at :10, with billing on.
 
 ## Limits
 

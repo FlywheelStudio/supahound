@@ -10,7 +10,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import {
-  enqueueDue, enqueueUsage, handleMessages, isDataMinute, isUsageMinute, parseDataMessage, parseMessage, parseUsageMessage, type QueueMessageLike,
+  enqueueDue, enqueueUsage, handleMessages, isDataMinute, isEmailMinute, isUsageMinute, parseDataMessage, parseEmailsMessage, parseMessage, parseUsageMessage, type QueueMessageLike,
 } from "../src/index.js";
 
 const SCOPE = projectScope("aaaaaaaa-0000-4000-8000-000000000001", "11111111-0000-4000-8000-0000000000aa");
@@ -155,6 +155,28 @@ describe("queue handlers", () => {
       async (t) => { if (t.startsWith("bbbb")) throw new Error("db down"); ran.push(t); },
     );
     expect([job.state, failing.state, usage.state, ran, counted, polls]).toEqual(["ack", "retry", "ack", [tenant], [tenant], 0]);
+  });
+
+  it("routes follow-up email messages to their job, hourly, and never to a poll (decision 057)", async () => {
+    expect([9, 10, 11].map((m) => isEmailMinute(Date.UTC(2026, 11, 25, 7, m)))).toEqual([false, true, false]);
+    const tenant = SCOPE.tenantId;
+    expect(parseEmailsMessage({ kind: "emails", tenantId: tenant })).toBe(tenant);
+    expect(parseEmailsMessage({ kind: "data", tenantId: tenant })).toBeNull();
+    // The consumer before this change matches none of its own kinds, and acks it as invalid.
+    for (const old of [parseUsageMessage, parseDataMessage, parseMessage]) expect(old({ kind: "emails", tenantId: tenant })).toBeNull();
+    const msg = (tenantId: string) => {
+      const m = { body: { kind: "emails", tenantId }, state: "pending", ack() { m.state = "ack"; }, retry() { m.state = "retry"; } };
+      return m;
+    };
+    const good = msg(tenant);
+    const failing = msg("bbbbbbbb-0000-4000-8000-000000000002");
+    const ran: string[] = [];
+    await handleMessages([good, failing], async () => { throw new Error("no poll"); }, undefined, undefined, async (t) => {
+      if (t.startsWith("bbbb")) throw new Error("db down");
+      ran.push(t);
+      return 1;
+    });
+    expect([good.state, failing.state, ran]).toEqual(["ack", "retry", [tenant]]);
   });
 
   it("enqueues data messages with their kind", async () => {

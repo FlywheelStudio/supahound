@@ -17,6 +17,7 @@ const TABLES = [
   "account_closures",
   "signup_answers",
   "alert_tests",
+  "onboarding_emails",
   "security_events",
   "public_tables",
   "expected_networks", "service_role_network_names",
@@ -232,7 +233,7 @@ describe.skipIf(pgInfo === null)("tenant isolation in Postgres", () => {
     for (const col of ["tenant_id", "project_id", "id", "error_code", "edge_requests", "window_start", "*"]) {
       await expect(db.scheduler.query(`SELECT ${col} FROM supahound.poll_runs`), col).rejects.toThrow(/permission denied/);
     }
-    for (const table of TABLES.filter((t) => !["projects", "billing_accounts", "account_closures", "poll_runs", "signup_answers"].includes(t))) {
+    for (const table of TABLES.filter((t) => !["projects", "billing_accounts", "account_closures", "poll_runs", "signup_answers", "tenants"].includes(t))) {
       await expect(db.scheduler.query(`SELECT 1 FROM supahound.${table}`), table).rejects.toThrow(/permission denied/);
     }
     // Billing: the status per tenant, to skip tenants that have not paid, and no other column.
@@ -241,6 +242,10 @@ describe.skipIf(pgInfo === null)("tenant isolation in Postgres", () => {
     for (const col of ["stripe_customer_id", "subscription_id", "starter_seats", "*"]) {
       await expect(db.scheduler.query(`SELECT ${col} FROM supahound.billing_accounts`), col).rejects.toThrow(/permission denied/);
     }
+    // Follow-up emails (decision 057): when a workspace was made and when its trial ends, no name.
+    expect((await db.scheduler.query("SELECT id, created_at FROM supahound.tenants")).rows).toHaveLength(2);
+    await expect(db.scheduler.query("SELECT name FROM supahound.tenants")).rejects.toThrow(/permission denied/);
+    await db.scheduler.query("SELECT trial_end FROM supahound.billing_accounts");
     // Sign-up answers (decision 053): the tenant and the date, for the data job, and no answer.
     expect((await db.scheduler.query("SELECT tenant_id, answered_at FROM supahound.signup_answers")).rows).toHaveLength(2);
     for (const col of ["answered_by", "role", "business_type", "company_size", "*"]) {

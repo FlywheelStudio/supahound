@@ -53,6 +53,8 @@ export async function seedFullTenant(db: Db, name: string, token: string): Promi
     );
     // A test alert (decision 056).
     await tx.query("INSERT INTO supahound.alert_tests (tenant_id, project_id, user_id, requested_at) VALUES ($1, $2, $3, now())", [tenant, project, owner]);
+    // A follow-up email (decision 057).
+    await tx.query("INSERT INTO supahound.onboarding_emails (tenant_id, kind, claimed_at) VALUES ($1, 'first_scan', now())", [tenant]);
     // Security events (decision 044): one about the project.
     await recordSecurityEvent(tx, { action: "project_added", actor: verifiedUserId(owner), project, target: project });
     // People per project (decision 036): a viewer and an open invite.
