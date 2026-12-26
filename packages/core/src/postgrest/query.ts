@@ -13,6 +13,10 @@ export const OPERATORS = new Set([
 
 const RESERVED = new Set(["select", "order", "limit", "offset", "on_conflict", "columns"]);
 
+// PostgREST filters nest a level or two in practice. A group nested deeper than this is kept as
+// unparsed, so the work stays linear in the length of the query string.
+export const MAX_GROUP_DEPTH = 8;
+
 export interface Condition {
   // Embedded resource the column belongs to (`orders` in `orders.user_id=eq.1`), or null.
   embed: string | null;
@@ -70,12 +74,11 @@ function splitTopLevel(s: string, sep: string): string[] {
   const out: string[] = [];
   let depth = 0;
   let quoted = false;
-  let current = "";
+  let from = 0;
   for (let i = 0; i < s.length; i++) {
     const ch = s[i]!;
     if (quoted) {
-      current += ch;
-      if (ch === "\\" && i + 1 < s.length) current += s[++i]!;
+      if (ch === "\\") i++;
       else if (ch === '"') quoted = false;
       continue;
     }
@@ -83,13 +86,11 @@ function splitTopLevel(s: string, sep: string): string[] {
     else if (ch === "(" || ch === "{") depth++;
     else if (ch === ")" || ch === "}") depth--;
     if (ch === sep && depth === 0) {
-      out.push(current);
-      current = "";
-    } else {
-      current += ch;
+      out.push(s.slice(from, i));
+      from = i + 1;
     }
   }
-  out.push(current);
+  out.push(s.slice(from));
   return out;
 }
 
@@ -113,9 +114,9 @@ interface OpValue {
   values: string[];
 }
 
-// Reads "[not.]op[(any|all)].value" from dot-split tokens.
-function readOpValue(tokens: string[]): OpValue | null {
-  let i = 0;
+// Reads "[not.]op[(any|all)].value" from dot-split tokens, starting at `from`.
+function readOpValue(tokens: string[], from = 0): OpValue | null {
+  let i = from;
   let negated = false;
   if (tokens[i] === "not") {
     negated = true;
@@ -142,6 +143,7 @@ interface Walk {
   negate: boolean;
   conjunctive: boolean;
   embed: string | null;
+  depth: number;
 }
 
 function pushLeaf(out: ParsedRequest, columnPath: string, ov: OpValue, walk: Walk): void {
@@ -158,9 +160,9 @@ function pushLeaf(out: ParsedRequest, columnPath: string, ov: OpValue, walk: Wal
 function walkGroup(out: ParsedRequest, kind: "and" | "or", negatedGroup: boolean, body: string, walk: Walk): void {
   const negate = walk.negate !== negatedGroup;
   const effective = negate ? (kind === "and" ? "or" : "and") : kind;
-  const child: Walk = { negate, conjunctive: walk.conjunctive && effective === "and", embed: walk.embed };
+  const child: Walk = { negate, conjunctive: walk.conjunctive && effective === "and", embed: walk.embed, depth: walk.depth + 1 };
   const trimmed = body.trim();
-  if (!trimmed.startsWith("(") || !trimmed.endsWith(")")) {
+  if (child.depth > MAX_GROUP_DEPTH || !trimmed.startsWith("(") || !trimmed.endsWith(")")) {
     out.unparsed.push(body);
     return;
   }
@@ -176,7 +178,7 @@ function walkCondition(out: ParsedRequest, text: string, walk: Walk): void {
   }
   const tokens = splitTopLevel(text, ".");
   for (let i = 1; i < tokens.length; i++) {
-    const ov = readOpValue(tokens.slice(i));
+    const ov = readOpValue(tokens, i);
     if (ov) {
       pushLeaf(out, tokens.slice(0, i).join("."), ov, walk);
       return;
@@ -187,7 +189,7 @@ function walkCondition(out: ParsedRequest, text: string, walk: Walk): void {
 
 export function parseRequest(path: string, search: string): ParsedRequest {
   const out: ParsedRequest = { table: tableFromPath(path), conditions: [], unparsed: [] };
-  const root: Walk = { negate: false, conjunctive: true, embed: null };
+  const root: Walk = { negate: false, conjunctive: true, embed: null, depth: 0 };
   for (const [key, value] of splitQuery(search)) {
     const parts = key.split(".");
     const last = parts[parts.length - 1]!;

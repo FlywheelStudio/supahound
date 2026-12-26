@@ -58,6 +58,27 @@ jobs:
         run: |
           cross=$(gh pr view "${{ github.event.issue.number }}" -R "${{ github.repository }}" --json isCrossRepository -q .isCrossRepository)
           if [ "$cross" != "false" ]; then echo "PR is from a fork; Claude does not run on fork code."; exit 1; fi
+      # Claude reads the whole thread, so pass it only the comments of people with a role here.
+      - name: List the commenters Claude may read
+        id: readers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          IS_PR: ${{ (github.event.issue.pull_request || github.event.pull_request) && 'true' || 'false' }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          paths="issues/$NUMBER/comments"
+          if [ "$IS_PR" = "true" ]; then paths="$paths pulls/$NUMBER/comments pulls/$NUMBER/reviews"; fi
+          logins=$(
+            echo "$ACTOR"
+            for path in $paths; do
+              gh api --paginate "repos/$REPO/$path?per_page=100" \
+                --jq '.[] | select(.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR") | .user.login'
+            done
+          )
+          echo "logins=$(printf '%s\n' "$logins" | sort -u | paste -sd, -)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -66,5 +87,6 @@ jobs:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           base_branch: develop
+          include_comments_by_actor: ${{ steps.readers.outputs.logins }},claude[bot]
           additional_permissions: |
             actions: read

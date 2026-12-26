@@ -99,7 +99,7 @@ export async function resendInviteAction(formData: FormData): Promise<void> {
       }
       const renewed = await renewInvite(tx, { project, inviteId, tokenHash: inviteTokenHash(token), now: new Date() });
       if (renewed === null) return "missing" as const;
-      if (renewed === "cooldown") return "cooldown" as const;
+      if (renewed === "cooldown" || renewed === "limit") return renewed;
       await recordSecurityEvent(tx, { action: "invite_sent", actor: user.id, project, target: inviteId, detail: { role: renewed.role, kind: "resent" } });
       return { ...renewed, projectName: (await getProject(tx, project))?.name ?? "" };
     });
