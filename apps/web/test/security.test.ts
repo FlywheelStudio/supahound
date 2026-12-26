@@ -9,6 +9,7 @@ import {
   isSafeMethod,
   isSameOrigin,
   isStaticAsset,
+  loginPath,
   messageFor,
   newNonce,
   safeNext,
@@ -135,6 +136,24 @@ describe("escapeHtml", () => {
   });
 });
 
+describe("loginPath", () => {
+  it("brings a signed-out user back to the page they asked for, and only to a page here", () => {
+    expect(loginPath("/w/1/p/2/incidents/3")).toBe("/login?next=%2Fw%2F1%2Fp%2F2%2Fincidents%2F3");
+    for (const p of [null, "", "/", "/app", "/login", "/auth/confirm", "/api/supabase/callback", "//evil.example", "https://evil.example", "/\\evil.example"]) {
+      expect(loginPath(p), String(p)).toBe("/login");
+    }
+  });
+});
+
+describe("loginUrl", () => {
+  it("keeps the sign-up wording and the return page through an error or a second send", async () => {
+    const { loginUrl } = await import("../lib/signup");
+    expect(loginUrl({ signup: false, next: "" })).toBe("/login");
+    expect(loginUrl({ signup: true, next: "/invite?t=1&x=2", error: "rate" })).toBe("/login?error=rate&signup=1&next=%2Finvite%3Ft%3D1%26x%3D2");
+    expect(loginUrl({ signup: false, next: "", sent: true })).toBe("/login?sent=1");
+  });
+});
+
 describe("onboarding steps", () => {
   it("walks the steps in order from data, with the card right after the workspace (decision 028)", () => {
     const at = (st: Parameters<typeof onboardingSteps>[0]) => currentStep(onboardingSteps(st))?.id;
@@ -142,7 +161,7 @@ describe("onboarding steps", () => {
     expect(at({ hasWorkspace: true, hasCard: false, connections: 0, projects: 0 })).toBe("card");
     expect(at({ hasWorkspace: true, hasCard: true, connections: 0, projects: 0 })).toBe("connect");
     expect(at({ hasWorkspace: true, hasCard: true, connections: 1, projects: 0 })).toBe("projects");
-    expect(at({ hasWorkspace: true, hasCard: true, connections: 1, projects: 2 })).toBe("alerts");
+    expect(at({ hasWorkspace: true, hasCard: true, connections: 1, projects: 2 })).toBeUndefined();
   });
 
   it("leaves the card step out when billing is off", () => {

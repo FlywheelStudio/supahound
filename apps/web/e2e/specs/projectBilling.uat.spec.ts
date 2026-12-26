@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { addViewer, adminQuery, seedConnection, setSupabaseProjects, userIdFor } from "../support/seed";
-import { settled, signIn, uniqueEmail } from "../support/session";
+import { settled, signIn, submitWorkspace, uniqueEmail } from "../support/session";
 
 // UAT for one Stripe subscription per project (issue #99, decisions 032 and 041, docs/TESTING.md).
 // The real Worker and Postgres; Stripe is the fake in support/fakeStripe.ts, reached through the
@@ -29,7 +29,7 @@ async function ownerWithCard(page: Page, tag: string, projects: { ref: string; n
   const email = uniqueEmail(tag);
   await signIn(page, email);
   await page.getByLabel("Workspace name").fill(`${tag} Co`);
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await submitWorkspace(page);
   await expect(page).toHaveURL(/\/billing$/);
   const tenant = /\/w\/([0-9a-f-]{36})\//.exec(new URL(page.url()).pathname)![1]!;
   await page.getByRole("checkbox").check();

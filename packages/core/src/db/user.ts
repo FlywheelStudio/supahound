@@ -3,6 +3,7 @@ import type { Pool, PoolClient } from "pg";
 import { tenantId, type TenantId, type UserId } from "../tenancy/scope.js";
 import { isStorableEmail } from "./repo.js";
 import { logSecurityEvent } from "./securityEvents.js";
+import type { SignupAnswers } from "./signupAnswers.js";
 import { begin, TenantTx } from "./tenant.js";
 
 // Entry points for signed-in users (decision 009). The user ID must come from a verified
@@ -55,7 +56,7 @@ export async function listWorkspaces(pool: Pool, user: UserId): Promise<Workspac
 
 // Creates a tenant with the user as its owner.
 // email: the owner's address from verified JWT claims, for incident alerts (decision 030).
-export async function createWorkspace(pool: Pool, user: UserId, name: string, email?: string | null): Promise<TenantId> {
+export async function createWorkspace(pool: Pool, user: UserId, name: string, email?: string | null, answers?: SignupAnswers | null): Promise<TenantId> {
   const id = tenantId(randomUUID());
   await transaction(pool, { "app.tenant_id": id, "app.user_id": user }, async (client) => {
     await client.query("INSERT INTO supahound.tenants (id, name) VALUES ($1, $2)", [id, name]);
@@ -63,6 +64,13 @@ export async function createWorkspace(pool: Pool, user: UserId, name: string, em
       "INSERT INTO supahound.memberships (tenant_id, user_id, role, email) VALUES ($1, $2, 'owner', $3)",
       [id, user, isStorableEmail(email) ? email : null],
     );
+    // Decision 053: the same transaction, so a workspace never exists without the answers it asked for.
+    if (answers) {
+      await client.query(
+        "INSERT INTO supahound.signup_answers (tenant_id, answered_by, role, business_type, company_size) VALUES ($1, $2, $3, $4, $5)",
+        [id, user, answers.role, answers.businessType, answers.companySize],
+      );
+    }
   });
   return id;
 }

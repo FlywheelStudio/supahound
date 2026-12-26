@@ -8,7 +8,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import pg from "pg";
 import { countMailsTo, lastMailTo } from "../support/mail";
 import { addViewer, adminQuery, pollAttack, pollPickedProject, refuseRevoke, revokeCalls, seedConnection, seedOAuthConnection, userIdFor } from "../support/seed";
-import { createPaidWorkspace, settled, signIn, tenantFromUrl, uniqueEmail } from "../support/session";
+import { createPaidWorkspace, settled, signIn, submitWorkspace, tenantFromUrl, uniqueEmail } from "../support/session";
 
 // UAT for data controls (issue #43, decision 037): disconnect Supabase (with the email to the
 // project's people), a grant revoked outside Supahound, close at the end of the paid period,
@@ -74,7 +74,7 @@ async function payThroughCheckout(page: Page, tenant: string, button: RegExp): P
 async function subscribedOwner(page: Page, tag: string, email = uniqueEmail(tag)): Promise<{ tenant: string; email: string; subscription: string }> {
   await signIn(page, email);
   await page.getByLabel("Workspace name").fill(`${tag} Co`);
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await submitWorkspace(page);
   await expect(page).toHaveURL(/\/billing$/);
   const tenant = /\/w\/([0-9a-f-]{36})\//.exec(new URL(page.url()).pathname)![1]!;
   await page.getByRole("checkbox").check();

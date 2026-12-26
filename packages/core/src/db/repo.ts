@@ -9,6 +9,7 @@ import { connectionId, projectId, projectScope, tenantId, type ConnectionId, typ
 import type { TokenVault } from "../vault/vault.js";
 import type { BillingMode } from "./billing.js";
 import type { ProjectRole } from "./people.js";
+import { UNUSED_ANSWERS_MONTHS } from "./signupAnswers.js";
 import type { TenantTx } from "./tenant.js";
 
 // Repositories. Each takes a TenantTx and repeats `tenant_id = tx.tenantId` in every statement,
@@ -447,6 +448,8 @@ export async function dataJobTenants(schedulerPool: Pool, now: Date): Promise<Te
     `SELECT tenant_id FROM supahound.projects
      UNION
      SELECT tenant_id FROM supahound.account_closures WHERE purged_at IS NULL AND purge_after <= $1
+     UNION
+     SELECT tenant_id FROM supahound.signup_answers WHERE answered_at <= $1::timestamptz - make_interval(months => ${UNUSED_ANSWERS_MONTHS})
      ORDER BY 1`,
     [now],
   );

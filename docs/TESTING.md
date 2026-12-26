@@ -217,6 +217,10 @@ Scenario IDs are stable. Add new ones at the end. Use the "UAT scenario" issue t
 | UAT-W53 | The owner reads a member's sign-in and an invite on Settings → Security log; the member gets no log and no link; the rows hold no address (`securityLog.uat.spec.ts`, decision 044) |
 | UAT-W54 | An Enterprise workspace sees a 200-day-old incident (list and detail) and security event, not a 370-day-old one; the plan page says "1-year history"; clearing the flag hides them on the next request without deleting them (`incidents.uat.spec.ts`, decision 048) |
 | UAT-W55 | An owner marks a service-role incident's network as expected from the incident page and lands on Notifications with the mark listed and audited; the incident stops offering it; a viewer sees the network but no button, and a replayed owner form is refused; Remove clears the mark (`expectedNetworks.uat.spec.ts`, decision 050) |
+| UAT-W70 | No workspace without all three sign-up answers, also from a changed form; the answers are saved with the workspace |
+| UAT-W71 | "Check your email" shows the address (not in the URL), sends again, and takes another address; the sign-up wording stays |
+| UAT-W72 | A signed-out user who opens a workspace page returns to it after sign-in |
+| UAT-W73 | An owner starts connecting a second Supabase organization from the project picker |
 
 ### Billing (automated, `apps/web/e2e/specs/billing.uat.spec.ts` and `projectBilling.uat.spec.ts`, decisions 028 and 041)
 

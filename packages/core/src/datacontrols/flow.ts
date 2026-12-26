@@ -13,6 +13,7 @@ import { appendAudit } from "../db/repo.js";
 import { deleteRemovedProjects } from "../db/removal.js";
 import { applyRetention, type RetentionResult } from "../db/retention.js";
 import { deleteExpiredSecurityEvents, recordSecurityEvent } from "../db/securityEvents.js";
+import { deleteUnusedSignupAnswers } from "../db/signupAnswers.js";
 import { withTenant, type TenantTx } from "../db/tenant.js";
 import { withTenantForUser } from "../db/user.js";
 import { parseCredentials } from "../supabase/oauth.js";
@@ -329,6 +330,8 @@ export async function runDataJob(pool: Pool, tenant: TenantId, now: Date): Promi
     else if (closure && (await purgeHistory(tx, now))) {
       return { paying, purged: true, retention: null, connectionsDeleted: 0, projectsDeleted };
     }
+    // Decision 053: paying or not, answers from a workspace that watches nothing go after 12 months.
+    await deleteUnusedSignupAnswers(tx, now);
     let connectionsDeleted = 0;
     if (paying) await deferConnectionDeletes(tx, now);
     else connectionsDeleted = await deleteExpiredConnections(tx, now);

@@ -13,9 +13,12 @@ import { canRemoveProject } from "../../../../lib/people";
 import { oauthClient, vault } from "../../../../lib/oauth";
 import { messageFor } from "../../../../lib/security";
 import { requireUser } from "../../../../lib/supabase";
+import { startConnect } from "../actions";
 import { keepProjectAction, removeProjectAction, watchProjectsAction } from "./actions";
 import { Notice, Shell } from "../../../../components/Shell";
 import { projectPath } from "../../../../lib/nav";
+import { PRICE_LABEL, PRO_FROM_REQUESTS, USAGE_WINDOW_DAYS } from "@supahound/core/billing/policy";
+import { trialEndsAt } from "@supahound/core/billing/projects";
 import { getBilling, projectTiers } from "@supahound/core/db/billing";
 import { removalPreview } from "@supahound/core/db/removal";
 import { projectId as parseProjectId } from "@supahound/core/tenancy/scope";
@@ -25,7 +28,7 @@ const ERRORS: Record<string, string> = {
   none: "Select at least one running project.",
   role: "Only workspace owners and admins add projects. To remove one, you also need to be a workspace owner or admin, or the project's Owner.",
   connection: "That Supabase connection is not in this workspace.",
-  reconnect: "Supabase refused the request. Reconnect Supabase from the overview, then try again.",
+  reconnect: "Supabase refused the request. Reconnect Supabase, then try again.",
   supabase: "Supabase did not answer. Try again in a minute.",
   mismatch: "The name did not match. Nothing was removed.",
   missing: "That project is not watched in this workspace, or its removal is no longer scheduled.",
@@ -90,6 +93,7 @@ export default async function Projects({
       const preview = removeId && watched.some((p) => p.id === removeId && !p.removal) ? await removalPreview(tx, removeId, now) : null;
       return {
         role, watched, tiers: await projectTiers(tx), connections: connections.length, tokens, preview,
+        trialEnd: trialEndsAt(billing, now), priced: mode() !== "off" && !billing.exempt,
         perProject: billing.model === "project", billedPerProject: billing.model === "project" && !billing.exempt,
       };
     }),
@@ -116,15 +120,15 @@ export default async function Projects({
   const watchedRefs = new Set(data.watched.filter((p) => !p.removal).map((p) => p.supabaseRef));
   const mayRemove = (p: ProjectSummary) => canRemoveProject(p.role, data.role);
   const removing: ProjectSummary | undefined = query.remove ? data.watched.find((p) => p.id === query.remove && mayRemove(p) && !p.removal) : undefined;
-  const notice = query.added
-    ? { tone: "ok", text: query.added === "0" ? "Those projects are already watched." : `Watching ${query.added} new project${query.added === "1" ? "" : "s"}. The first poll runs within a few minutes.` }
-    : query.removed
-      ? { tone: "ok", text: "Removal scheduled. The project's dates are below; you can keep it until it is deleted." }
-      : query.kept
-        ? { tone: "ok", text: "Project kept. Its removal is canceled." }
-        : messageFor(ERRORS, query.error)
-          ? { tone: "error", text: messageFor(ERRORS, query.error)! }
-          : undefined;
+  const plural = query.added === "1" ? "" : "s";
+  const errorText = messageFor(ERRORS, query.error);
+  const notice = query.connected ? { tone: "ok", text: "Supabase connected. Choose the projects to watch." }
+    : query.added === "0" ? { tone: "ok", text: "Those projects are already watched." }
+    : query.added ? { tone: "ok", text: `Watching ${query.added} new project${plural}. The first poll runs within a few minutes.` }
+    : query.removed ? { tone: "ok", text: "Removal scheduled. The project's dates are below; you can keep it until it is deleted." }
+    : query.kept ? { tone: "ok", text: "Project kept. Its removal is canceled." }
+    : errorText ? { tone: "error", text: errorText }
+    : undefined;
 
   return (
     <Shell tenant={tenant} role={data.role} projects={data.watched} tiers={data.tiers} billingOn={mode() !== "off"} active={{ kind: "workspace", page: "projects" }}>
@@ -206,11 +210,26 @@ export default async function Projects({
           Connect Supabase from the <Link href={`/w/${tenant}`} className="underline">overview</Link> first.
         </p>
       ) : (
-        listings.map((l) => (
+        <>
+        {data.priced && (
+          <p className="mb-6 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700" data-testid="project-price">
+            Each project costs {PRICE_LABEL.starter} a month, or {PRICE_LABEL.pro} a month above {PRO_FROM_REQUESTS.toLocaleString("en-US")} requests
+            in {USAGE_WINDOW_DAYS} days. {data.trialEnd ? `Free until your trial ends on ${data.trialEnd.toISOString().slice(0, 10)}.` : "Billing starts the day you add it."}
+          </p>
+        )}
+        {listings.map((l) => (
           <section key={l.connectionId} className="mb-10">
             <h2 className="mb-3 font-semibold">Add from {l.label}</h2>
             {l.error ? (
-              <p role="alert" className="text-red-800">{ERRORS[l.error]}</p>
+              <>
+                <p role="alert" className="text-red-800">{ERRORS[l.error]}</p>
+                {l.error === "reconnect" && (
+                  <form action={startConnect} className="mt-3">
+                    <input type="hidden" name="tenantId" value={tenant} />
+                    <button className="rounded-md bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">Reconnect Supabase</button>
+                  </form>
+                )}
+              </>
             ) : l.projects.filter((p) => !watchedRefs.has(p.ref)).length === 0 ? (
               <p className="text-slate-600">Every project on this connection is already watched.</p>
             ) : (
@@ -233,7 +252,18 @@ export default async function Projects({
               </form>
             )}
           </section>
-        ))
+        ))}
+        <section className="mb-10">
+          <h2 className="mb-1 font-semibold">Projects in another Supabase organization?</h2>
+          <p className="mb-3 text-sm text-slate-600">
+            Connect that organization too. One of its Owners or Administrators must approve it.
+          </p>
+          <form action={startConnect}>
+            <input type="hidden" name="tenantId" value={tenant} />
+            <button className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium hover:border-slate-500">Connect another organization</button>
+          </form>
+        </section>
+        </>
       )}
     </Shell>
   );

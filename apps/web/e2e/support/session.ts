@@ -54,11 +54,17 @@ export async function settled(page: Page): Promise<void> {
   await page.waitForLoadState("networkidle");
 }
 
+// Answers the three sign-up questions (decision 053) and creates the workspace.
+export async function submitWorkspace(page: Page): Promise<void> {
+  for (const answer of ["Founder or CEO", "Software or SaaS", "2–10"]) await page.getByText(answer, { exact: true }).click();
+  await page.getByRole("button", { name: "Create workspace" }).click();
+}
+
 // Decision 028: a new workspace lands on its billing page. Specs that are not about billing click
 // "Create workspace" through this helper: it checks the gate sent them to billing, then marks the
 // workspace as trialing in the database (the billing specs go through the fake Checkout instead).
 export async function createPaidWorkspace(page: Page): Promise<string> {
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await submitWorkspace(page);
   await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}\/billing$/);
   const tenant = /\/w\/([0-9a-f-]{36})\//.exec(new URL(page.url()).pathname)![1]!;
   const { adminQuery } = await import("./seed");

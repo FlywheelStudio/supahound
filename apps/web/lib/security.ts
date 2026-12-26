@@ -44,8 +44,22 @@ export function cookieOptions(appUrl: string) {
   return { httpOnly: true, secure: appUrl.startsWith("https://"), sameSite: "lax" as const, path: "/" };
 }
 
-// Set when this browser asks for a sign-in link. The confirm page says so when it is missing.
+// Set when this browser asks for a sign-in link; holds the address, so the "check your email" page can
+// show it without putting it in the URL. The confirm page says so when it is missing.
 export const SIGN_IN_COOKIE = "supahound_sign_in";
+export const isEmail = (v: string | undefined): v is string => v !== undefined && v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+
+// The path of the page being requested, set by the middleware on every request (a value the browser
+// sends is overwritten). A signed-out user returns there after sign-in.
+export const PATH_HEADER = "x-supahound-path";
+
+// The sign-in page that brings the user back to `path`. Only pages: not the entry pages, which
+// sign-in reaches anyway, and not /api or /auth routes.
+export function loginPath(path: string | null): string {
+  const next = safeNext(path, "/app");
+  if (next === "/" || next === "/app" || /^\/(api|auth|login)(\/|$)/.test(next)) return "/login";
+  return `/login?next=${encodeURIComponent(next)}`;
+}
 // A random value kept by the browser that starts "Connect Supabase"; its hash is stored with the
 // flow's state, and the callback must present it.
 export const CONNECT_COOKIE = "supahound_connect";
