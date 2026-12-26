@@ -37,6 +37,17 @@ A detector is blind when:
 | 3 or more of the newest 10 polls could not check all the traffic they saw (decision 051) | any |
 | The posture scan never read the catalog, or not for 48 hours | `exposed_read`, `rpc_exposure`, `storage_listing` |
 
+## The overview
+
+The workspace overview (#231) opens with one line on how many projects are monitored, then lists the
+projects in three groups, before the open incidents. The worst comes first inside each group.
+
+| Group | Projects |
+| --- | --- |
+| Not monitored | Not monitoring, then Stopped, even when they have open incidents |
+| Needs attention | Open incidents, Partly monitoring, No traffic seen, or a posture or cross-tenant line that warns |
+| Nothing new | The rest, Starting included |
+
 ## Emails when monitoring stops and recovers
 
 After 30 minutes in which every poll failed, the project's alert recipients get "Supahound cannot
@@ -52,6 +63,7 @@ such pair in 6 hours; none when alert emails are off. Revoked access keeps its o
 | The facts, read in one query with the project list | `listProjects` in `packages/core/src/db/repo.ts` (`ProjectSummary.monitoring`) |
 | The state and its cause (pure; clock and billing mode passed in) | `packages/core/src/status/monitoring.ts` |
 | Every word on the pages | `apps/web/lib/status.ts` |
+| The overview's groups and its summary line | `apps/web/lib/overview.ts` |
 | The panel and the overview's status word | `apps/web/components/MonitoringStatus.tsx` |
 | When the emails go out | `packages/core/src/poller/outageEmail.ts`, called at the end of `pollProject` |
 | Their state and facts | `packages/core/src/db/outage.ts` (`projects.outage_since`, `outage_notified_at`) |

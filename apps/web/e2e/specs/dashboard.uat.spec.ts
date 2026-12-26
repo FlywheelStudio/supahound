@@ -60,4 +60,27 @@ test.describe("UAT: project dashboard", () => {
     await page.getByRole("checkbox", { name: "Menu" }).press("Space");
     await expect(nav).toBeVisible();
   });
+
+  test("UAT-W59 the overview puts projects nobody watches first and counts them", async ({ page }) => {
+    await signIn(page, uniqueEmail("w59"));
+    await page.getByLabel("Workspace name").fill("w59 Co");
+    await createPaidWorkspace(page);
+    const tenant = tenantFromUrl(page);
+    await pollAttack(tenant, "Failing");
+    // The helper gives every project the same ref, and a workspace holds each ref once.
+    await adminQuery("UPDATE supahound.projects SET supabase_ref = 'otherprojectref00001' WHERE tenant_id = $1", [tenant]);
+    await pollAttack(tenant, "Attacked");
+    await adminQuery("UPDATE supahound.projects SET created_at = now() - interval '1 day' WHERE tenant_id = $1", [tenant]);
+    await adminQuery(
+      `UPDATE supahound.poll_runs SET window_start = window_start - interval '1 hour', window_end = window_end - interval '1 hour'
+       WHERE project_id = (SELECT id FROM supahound.projects WHERE tenant_id = $1 AND name = 'Failing')`,
+      [tenant],
+    );
+    await page.goto(`/w/${tenant}`);
+    const projects = page.getByRole("region", { name: "Projects", exact: true });
+    await expect(projects).toContainText("1 of 2 projects is not monitored.");
+    await expect(projects.getByRole("heading", { level: 3 })).toHaveText(["Not monitored (1)", "Needs attention (1)"]);
+    await expect(projects.getByRole("listitem").first()).toContainText("Failing");
+    await expect(page.getByRole("main").getByRole("heading", { level: 2 }).last()).toHaveText("Open incidents");
+  });
 });
