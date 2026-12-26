@@ -53,6 +53,7 @@ export default async function ProjectNotifications({
         <h2 id="email-heading" className="mb-1 font-semibold">Email</h2>
         <p className="mb-4 text-sm text-slate-600">
           Supahound emails everyone with a role on this project when an incident on {p.name} opens or gets worse, at or above this level.
+          It also emails them when it cannot check the project&apos;s logs for 30 minutes, and again when it can. Turning email off stops these too.
         </p>
         {canEdit ? (
           <form action={setEmailAlertsAction} className="flex flex-wrap items-center gap-3 text-sm">

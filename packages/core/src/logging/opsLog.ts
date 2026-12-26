@@ -65,6 +65,7 @@ export const OPS_EVENTS = {
   poll_window_skipped: { workers: ["poller"], fields: ["project_id"], meaning: "One minute crashed repeatedly and was set aside as a gap" },
   posture_scan_crashed: { workers: ["poller"], fields: ["project_id"], meaning: "The posture scan threw; the poll goes on" },
   alert_email_crashed: { workers: ["poller"], fields: ["project_id"], meaning: "Sending incident alert emails threw" },
+  outage_email_crashed: { workers: ["poller"], fields: ["project_id"], meaning: "Sending a monitoring stopped or checking again email threw" },
   usage_counted: { workers: ["poller"], fields: ["tenant_id", "counted", "failed"], meaning: "Daily usage count of one workspace" },
   usage_done: { workers: ["poller"], fields: ["tenant_id"], meaning: "Usage count and tier update finished" },
   usage_crashed: { workers: ["poller"], fields: ["tenant_id"], meaning: "Usage count threw; the message is retried" },

@@ -105,7 +105,8 @@ by path, such as `@supahound/core/db/repo`. No build step sits between them.
    `graphql_anon_calls` and `graphql_authenticated_calls` (#157): three numbers, never a row. Its
    hash is in the same audit row. A failed count leaves them NULL. The project page says
    **No traffic seen** when the newest 60 counted windows are all zero (issues #133 and #212,
-   [features/service-status.md](features/service-status.md)); the
+   [features/service-status.md](features/service-status.md)); 30 minutes of failed polls email the
+   project's people (decision 054). The
    Posture page shows GraphQL findings only for a role with calls in the last 7 days (decision 038,
    addendum of #157).
 5. **Detect.** Rows become `EdgeEvent`s (`logs/event.ts`; field paths only in `config/fields.ts`).
@@ -294,6 +295,7 @@ Objects are keyed `logs/YYYY/MM/DD/HH/<ms>-<uuid>.ndjson` (UTC). Self-hosters ma
 | `rollup_saturated` | poller (queue) | `project_id`, `templates` | One minute alone hit the rollup's row limit |
 | `posture_scan_crashed` | poller (queue) | `project_id` | The posture scan threw; the poll goes on |
 | `alert_email_crashed` | poller (queue) | `project_id` | Sending incident alert emails threw |
+| `outage_email_crashed` | poller (queue) | `project_id` | Sending a monitoring stopped or checking again email threw |
 | `usage_counted` | poller (queue) | `tenant_id`, `counted`, `failed` | Daily usage count of one workspace |
 | `usage_done` | poller (queue) | `tenant_id` | Usage count and tier update finished |
 | `usage_crashed` | poller (queue) | `tenant_id` | Usage count threw; retried |

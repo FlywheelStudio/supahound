@@ -1,6 +1,7 @@
 # Monitoring status
 
-Issue #212. Built 2026-12-25. No migration: every fact was already stored.
+Issues #212 and #225 (emails, decision 054). Built 2026-12-25. The status needs no migration; the
+emails need `20261227000000_outage_email.sql`.
 
 ## What it does
 
@@ -36,6 +37,14 @@ A detector is blind when:
 | 3 or more of the newest 10 polls could not check all the traffic they saw (decision 051) | any |
 | The posture scan never read the catalog, or not for 48 hours | `exposed_read`, `rpc_exposure`, `storage_listing` |
 
+## Emails when monitoring stops and recovers
+
+After 30 minutes in which every poll failed, the project's alert recipients get "Supahound cannot
+check <project>": since when, why, and who has to act. When the logs are fresh again they get
+"Supahound is checking <project> again", with any span of logs that was never read. At most one
+such pair in 6 hours; none when alert emails are off. Revoked access keeps its own email (decision
+037). The rules and the reasons are in [decision 054](../decisions/054-outage-email.md).
+
 ## How it works
 
 | Piece | File |
@@ -44,6 +53,9 @@ A detector is blind when:
 | The state and its cause (pure; clock and billing mode passed in) | `packages/core/src/status/monitoring.ts` |
 | Every word on the pages | `apps/web/lib/status.ts` |
 | The panel and the overview's status word | `apps/web/components/MonitoringStatus.tsx` |
+| When the emails go out | `packages/core/src/poller/outageEmail.ts`, called at the end of `pollProject` |
+| Their state and facts | `packages/core/src/db/outage.ts` (`projects.outage_since`, `outage_notified_at`) |
+| Their words | `packages/core/src/status/email.ts` |
 
 A poll `error_code` this version does not know reads as a failure on Supahound's side.
 
@@ -51,9 +63,10 @@ A poll `error_code` this version does not know reads as a failure on Supahound's
 
 - After ownership first loads following repeated failures, a quiet project can list detector 2 as
   blind for up to 60 more polls: the older runs do not record why detector 2 was skipped.
-- Nothing emails the customer when monitoring stops, except for lost access (decision 037).
+- If the poller itself stops, no email goes to customers. The staff heartbeat (#133) covers that.
 
 ## Tests
 
 `packages/core/test/monitoring.test.ts` (states), `test/db/monitoring.test.ts` and
-`test/db/heartbeat.test.ts` (facts), `apps/web/test/status.test.ts` (wording), UAT-W56.
+`test/db/heartbeat.test.ts` (facts), `apps/web/test/status.test.ts` (wording), UAT-W56. Emails:
+`packages/core/test/db/outageEmail.test.ts` (whole polls), `test/statusEmail.test.ts` (wording).

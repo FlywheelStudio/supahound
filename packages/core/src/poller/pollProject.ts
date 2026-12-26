@@ -30,6 +30,7 @@ import { accessTokenFor } from "../supabase/credentials.js";
 import { isRevokedGrant, OAuthError, type OAuthClient } from "../supabase/oauth.js";
 import type { TokenVault } from "../vault/vault.js";
 import { opsLog } from "../logging/opsLog.js";
+import { sendOutageEmails } from "./outageEmail.js";
 
 // One poll of one project, entirely inside one tenant's scope. Transactions stay short and never
 // span an external call (Supabase logs, the model): load → call → compute → save.
@@ -298,13 +299,21 @@ async function refreshPosture(
   }
 }
 
-// Polls one project. A poll that throws after its run started records the run as unable to assess,
+// Polls one project, then tells its people when monitoring stops and when it recovers (decision 054).
+export async function pollProject(scope: ProjectScope, deps: PollDeps): Promise<PollOutcome> {
+  const now = deps.now?.() ?? new Date();
+  const outcome = await recordedPoll(scope, deps, now);
+  if (deps.alerts && outcome.status !== "skipped") await sendOutageEmails(deps.app, scope, deps.alerts, outcome, now);
+  return outcome;
+}
+
+// A poll that throws after its run started records the run as unable to assess,
 // so the next poll can shorten or set aside the window. If even that fails, the error goes to the
 // queue, which retries.
-export async function pollProject(scope: ProjectScope, deps: PollDeps): Promise<PollOutcome> {
+async function recordedPoll(scope: ProjectScope, deps: PollDeps, now: Date): Promise<PollOutcome> {
   const started: { runId: string | null } = { runId: null };
   try {
-    return await runPoll(scope, deps, started);
+    return await runPoll(scope, deps, now, started);
   } catch (err) {
     const { runId } = started;
     if (runId === null) throw err;
@@ -315,8 +324,7 @@ export async function pollProject(scope: ProjectScope, deps: PollDeps): Promise<
   }
 }
 
-async function runPoll(scope: ProjectScope, deps: PollDeps, started: { runId: string | null }): Promise<PollOutcome> {
-  const now = deps.now?.() ?? new Date();
+async function runPoll(scope: ProjectScope, deps: PollDeps, now: Date, started: { runId: string | null }): Promise<PollOutcome> {
   const countSql = deps.countRequests ? pollCountSql(deps.env) : null;
 
   // 1. Claim, load and record intent. The audit row is written before the query runs.
