@@ -1,12 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { countMailsTo, inviteLinkIn, lastMailTo } from "../support/mail";
 import { addViewer, adminQuery, pollPickedProject, sha256Hex, userIdFor } from "../support/seed";
-import { createPaidWorkspace, settled, signIn, tenantFromUrl, uniqueEmail } from "../support/session";
+import { createPaidWorkspace, openSignInLink, settled, signIn, tenantFromUrl, uniqueEmail } from "../support/session";
 
 // UAT for people and roles per project (issue #24, decisions 033 and 036): invite by email,
 // accept after a magic-link sign-in, see only that project; roles enforced on the server.
 
-const INVITE_SUBJECT = /^Join /;
+const INVITE_SUBJECT = /^You are invited to a project/;
 
 async function workspaceWith(page: Page, tag: string, projects: string[]) {
   const email = uniqueEmail(tag);
@@ -36,7 +36,7 @@ async function signInHere(page: Page, email: string) {
   await expect(page.getByText("Check your email for a sign-in link.")).toBeVisible();
   const sent = (await (await fetch(`${process.env.E2E_AUTH_URL}/__test/sent`)).json()) as { email: string; tokenHash: string; type: string }[];
   const link = sent.filter((s) => s.email === email).at(-1)!;
-  await page.goto(`/auth/confirm?token_hash=${link.tokenHash}&type=${link.type}`);
+  await openSignInLink(page, link);
 }
 
 test.describe("UAT: people and roles per project", () => {
@@ -53,8 +53,8 @@ test.describe("UAT: people and roles per project", () => {
 
     // The email: project, role, inviter, expiry and our accept link. Only the token's hash is stored.
     const mail = await lastMailTo(invitee, INVITE_SUBJECT);
-    expect(mail.subject).toBe("Join Shop on Supahound");
-    expect(mail.text).toContain(`${ownerEmail} invited you to the project Shop on Supahound, as Editor.`);
+    expect(mail.subject).toBe("You are invited to a project on Supahound");
+    expect(mail.text).toContain(`${ownerEmail} invited you to the project "Shop" on Supahound, as Editor.`);
     expect(mail.text).toContain("expires in 7 days");
     const link = inviteLinkIn(mail);
     const token = new URL(link, "http://x").searchParams.get("token")!;

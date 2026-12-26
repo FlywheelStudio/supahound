@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { redirect } from "next/navigation";
 import { mode } from "../../lib/billing";
 import { brandFrom, PRODUCT_NAME } from "../../lib/brand";
-import { safeNext } from "../../lib/security";
+import { messageFor, safeNext } from "../../lib/security";
 import { currentUser } from "../../lib/supabase";
 import { authCopy } from "../../lib/signup";
 import { sendMagicLink } from "./actions";
@@ -16,7 +16,7 @@ const ERRORS: Record<string, string> = {
 export default async function Login({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const params = await searchParams;
   if (await currentUser()) redirect(safeNext(params.next));
-  const error = params.error ? ERRORS[params.error] : undefined;
+  const error = messageFor(ERRORS, params.error);
   const copy = authCopy(params, mode() === "stripe");
   const brand = brandFrom(env);
 

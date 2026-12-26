@@ -59,7 +59,7 @@ export async function seedFullTenant(db: Db, name: string, token: string): Promi
     );
     await repo.createOAuthState(tx, {
       userId: randomUUID(), stateHash: randomUUID().replace(/-/g, "").padEnd(64, "0"),
-      codeVerifier: "v".repeat(64), expiresAt: new Date(Date.now() + 600_000),
+      browserHash: "b".repeat(64), codeVerifier: "v".repeat(64), expiresAt: new Date(Date.now() + 600_000),
     });
     // Scan funnel rows: a verified domain and a completed scan, one of each per tenant.
     const slug = name.toLowerCase();
