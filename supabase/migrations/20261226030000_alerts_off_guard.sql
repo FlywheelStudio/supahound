@@ -22,6 +22,9 @@ BEGIN
 END
 $$;
 
+-- A trigger function needs no grant (decision 051).
+REVOKE ALL ON FUNCTION supahound.alerts_off_guard() FROM PUBLIC;
+
 CREATE OR REPLACE TRIGGER alerts_off_guard
   BEFORE UPDATE ON supahound.projects
   FOR EACH ROW EXECUTE FUNCTION supahound.alerts_off_guard();
