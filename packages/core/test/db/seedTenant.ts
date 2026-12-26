@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { expect } from "vitest";
 import * as billing from "../../src/db/billing.js";
 import * as settings from "../../src/db/detectionSettings.js";
@@ -46,6 +46,18 @@ export async function seedFullTenant(db: Db, name: string, token: string): Promi
     await repo.appendAudit(tx, { projectId: project, action: "logs_query", detail: { rows: 1 } });
     const owner = randomUUID();
     await tx.query("INSERT INTO supahound.memberships (tenant_id, user_id, role) VALUES ($1, $2, 'owner')", [tenant, owner]);
+    // The sign-up questions (decision 053).
+    await tx.query(
+      "INSERT INTO supahound.signup_answers (tenant_id, answered_by, role, business_type, company_size) VALUES ($1, $2, 'founder', 'software', '2_10')",
+      [tenant, owner],
+    );
+    // A test alert (decision 056).
+    await tx.query("INSERT INTO supahound.alert_tests (tenant_id, project_id, user_id, requested_at) VALUES ($1, $2, $3, now())", [tenant, project, owner]);
+    // An open admin invite (decision 058).
+    await tx.query("INSERT INTO supahound.workspace_invites (tenant_id, email, token_hash, invited_by, expires_at) VALUES ($1, 'admin-invitee@seed.test', $2, $3, now() + interval '7 days')",
+      [tenant, createHash("sha256").update(randomUUID()).digest("hex"), owner]);
+    // A follow-up email (decision 057).
+    await tx.query("INSERT INTO supahound.onboarding_emails (tenant_id, kind, claimed_at) VALUES ($1, 'first_scan', now())", [tenant]);
     // Security events (decision 044): one about the project.
     await recordSecurityEvent(tx, { action: "project_added", actor: verifiedUserId(owner), project, target: project });
     // People per project (decision 036): a viewer and an open invite.

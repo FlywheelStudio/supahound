@@ -1,3 +1,5 @@
+import { sendAlertTests } from "./alertTests.js";
+import { sendFirstScan } from "../onboarding/flow.js";
 import { createHash } from "node:crypto";
 import { alertDue, dashboardOnly, renderIncidentEmail, REPEAT_WINDOW_DAYS, repeatSuppressible, type RenderedEmail } from "../alerts/email.js";
 import type { Pool } from "pg";
@@ -73,7 +75,7 @@ export interface OutgoingEmail extends RenderedEmail {
 export interface AlertDeps {
   send: (message: OutgoingEmail) => Promise<unknown>;
   from: { email: string; name: string };
-  // The web app's origin, for the dashboard and settings links.
+  // The web app's origin, for the incident and settings links.
   appUrl: string;
 }
 
@@ -553,6 +555,12 @@ async function runPoll(scope: ProjectScope, deps: PollDeps, started: { runId: st
 
   // 6. Email pending alerts, after the save, so an email never describes unsaved state.
   const emailed = await sendPendingAlerts(scope, deps);
+  await sendAlertTests(scope, deps);
+  if (deps.alerts) {
+    // The follow-up email about the first scan (decision 057). It must not fail a saved poll.
+    await sendFirstScan(scope, { app: deps.app, alerts: deps.alerts }, now)
+      .catch(() => opsLog("onboarding_email_crashed", { tenant_id: scope.tenantId }));
+  }
 
   if (partial) return { status: "unable_to_assess", errorCode: "rollup_partial" };
   return { status: "ok", findings: findings.length, notified: explained.size, emailed };
@@ -598,8 +606,8 @@ export async function sendPendingAlerts(scope: ProjectScope, deps: PollDeps): Pr
     const pending = loaded.pending.filter((a) => !dashboardOnly(a));
     if (pending.length === 0) return 0;
 
-    const base = new URL(`/w/${scope.tenantId}`, alerts.appUrl).toString();
-    const settingsUrl = new URL(`/w/${scope.tenantId}/projects`, alerts.appUrl).toString();
+    const page = (path: string) => new URL(`/w/${scope.tenantId}/p/${scope.projectId}${path}`, alerts.appUrl).toString();
+    const settingsUrl = page("/settings/notifications");
     let emailed = 0;
     for (const a of pending.slice(0, MAX_ALERTS_PER_POLL)) {
       // A repeat of an incident that emailed in the last 7 days (#184, decision 050): no email.
@@ -625,7 +633,7 @@ export async function sendPendingAlerts(scope: ProjectScope, deps: PollDeps): Pr
         incident: a,
         previousSeverity: a.alertedSeverity,
         explanation: a.summary,
-        dashboardUrl: base,
+        dashboardUrl: page(`/incidents/${a.id}`),
         settingsUrl,
       });
       let sent = 0;

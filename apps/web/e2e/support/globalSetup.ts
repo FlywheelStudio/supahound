@@ -72,6 +72,8 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     "STRIPE_PRICE_PRO=price_pro_e2e",
     // Staff workspaces without billing (decision 029). Customers sign in on example.com.
     "SUPAHOUND_BILLING_EXEMPT_DOMAINS=staff.test",
+    // The sign-up questions are on (decision 053); the public template has them off.
+    "SUPAHOUND_SIGNUP_QUESTIONS=on",
   ].join("\n"));
 
   const webDir = fileURLToPath(new URL("../../", import.meta.url));

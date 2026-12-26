@@ -4,10 +4,11 @@ import { listExpectedNetworks } from "@supahound/core/db/detectionSettings";
 import {
   BURST_RANGE_TEXT, canMarkExpected, canSetBurst, expectedNoticeFrom, savedBurstFrom,
 } from "../../../../../../../lib/detectionSettings";
+import Link from "../../../../../../../components/NavLink";
 import { ComingSoon, Notice, Shell } from "../../../../../../../components/Shell";
 import { ALERT_LEVEL_LABEL } from "../../../../../../../lib/alerts";
 import { mode } from "../../../../../../../lib/billing";
-import { utc } from "../../../../../../../lib/nav";
+import { projectPath, utc } from "../../../../../../../lib/nav";
 import { can } from "../../../../../../../lib/people";
 import { loadProjectPage } from "../../../../../../../lib/projectPage";
 import { setEmailAlertsAction, setRpcBurstAction, unmarkExpectedNetworkAction } from "../actions";
@@ -71,6 +72,9 @@ export default async function ProjectNotifications({
             Email alerts: {ALERT_LEVEL_LABEL[p.emailAlerts]}. Only the project's owners, admins and editors can change this.
           </p>
         )}
+        <p className="mt-4 text-sm text-slate-600">
+          <Link href={projectPath(tenant, p.id, "setup")} className="underline">Send yourself a test alert</Link> to check that alerts reach you.
+        </p>
       </section>
 
       <section id="rpc-burst" aria-labelledby="burst-heading" className="mb-6 rounded-md border border-slate-200 bg-white p-6">

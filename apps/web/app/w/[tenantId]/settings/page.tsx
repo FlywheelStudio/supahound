@@ -5,14 +5,17 @@ import { listConnectionsWithProjects, listProjects } from "@supahound/core/db/re
 import { historyWindowFor } from "@supahound/core/billing/history";
 import { RETENTION_DAYS } from "@supahound/core/db/retention";
 import { NotAMemberError, withTenantForUser } from "@supahound/core/db/user";
+import { listAdminInvites, listManagers } from "@supahound/core/db/workspaceInvites";
 import { tenantId as parseTenantId } from "@supahound/core/tenancy/scope";
 import { env } from "cloudflare:workers";
 import Link from "../../../../components/NavLink";
 import { notFound, redirect } from "next/navigation";
+import { Admins } from "../../../../components/Admins";
 import { Connections } from "../../../../components/Connections";
 import { Notice, Shell } from "../../../../components/Shell";
 import { mode } from "../../../../lib/billing";
 import { brandFrom } from "../../../../lib/brand";
+import { ADMIN_NOTICES, canManageAdmins, canSeeAdmins } from "../../../../lib/admins";
 import { canClose, canDisconnect, closedPath, disconnectedNotice, MESSAGES, ymd } from "../../../../lib/dataControls";
 import { withPool } from "../../../../lib/db";
 import { windowPhrase } from "../../../../lib/history";
@@ -53,6 +56,8 @@ export default async function WorkspaceSettings({
         closed: false as const, role, access, closure, name: t!.name, paying: payingAccount(billing), window: historyWindowFor(billing),
         // Owners and admins manage connections; a member sees their projects only.
         connections: canDisconnect(role) ? await listConnectionsWithProjects(tx) : [],
+        managers: canSeeAdmins(role) ? await listManagers(tx) : [],
+        adminInvites: canSeeAdmins(role) ? await listAdminInvites(tx, new Date()) : [],
         projects: access === "blocked" ? [] : await listProjects(tx),
         tiers: access === "blocked" ? [] : await projectTiers(tx),
       };
@@ -66,6 +71,7 @@ export default async function WorkspaceSettings({
   const query = await searchParams;
   const error = messageFor(MESSAGES, query.error);
   const done = disconnectedNotice(query.disconnected, query.removed);
+  const admins = messageFor(ADMIN_NOTICES, query.admins);
   const support = brandFrom(env).supportEmail;
   const owner = canClose(data.role);
   const stripeOn = mode() === "stripe";
@@ -74,6 +80,7 @@ export default async function WorkspaceSettings({
     <>
       <h1 className="mb-8 text-2xl font-semibold">Workspace settings</h1>
       {error && <Notice tone="error">{error}</Notice>}
+      {admins && <Notice tone={admins.tone}>{admins.text}</Notice>}
       {done && <Notice tone="ok">{done}</Notice>}
       {query.closing && data.closure && <Notice tone="ok">Workspace closing. It works until {ymd(data.closure.accessEndsAt)}.</Notice>}
 
@@ -87,6 +94,10 @@ export default async function WorkspaceSettings({
           paying={data.paying}
           canReconnect={data.access !== "blocked" && !data.closure}
         />
+      )}
+
+      {canSeeAdmins(data.role) && (
+        <Admins tenant={tenant} owner={canManageAdmins(data.role)} me={user.id} people={data.managers} invites={data.adminInvites} closing={data.closure !== null} />
       )}
 
       {owner && (

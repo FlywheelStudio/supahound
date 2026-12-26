@@ -17,7 +17,7 @@ export interface CallbackDeps {
   isNotAMember: (err: unknown) => boolean;
 }
 
-// Returns the path to redirect to.
+// Returns the path to redirect to. A new connection goes straight to the project picker.
 export async function handleOAuthCallback(params: URLSearchParams, user: UserId | null, deps: CallbackDeps): Promise<string> {
   if (!user) return "/login";
   const state = params.get("state") ?? "";
@@ -38,7 +38,7 @@ export async function handleOAuthCallback(params: URLSearchParams, user: UserId 
     }
     const credentials = await deps.exchange(code, verifier);
     const reattached = await deps.store(user, tenant, credentials);
-    return reattached === true ? `/w/${tenant}?reconnected=1` : `/w/${tenant}?connected=1`;
+    return reattached === true ? `/w/${tenant}?reconnected=1` : `/w/${tenant}/projects?connected=1`;
   } catch (err) {
     if (deps.isNotAMember(err)) return "/app";
     return `/w/${tenant}?error=connect`;

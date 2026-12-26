@@ -240,7 +240,8 @@ describe("termsText", () => {
   it("states the hold, the trial, both prices, the thresholds, the per-project rules and how to cancel", () => {
     const t = termsText();
     for (const part of ["$1 hold", "release it at once", "7 days", "$19.99", "$99", "1 million", "10 million", "Enterprise",
-      "its own monthly subscription", "billed from the day you add it", "end of its paid month", "next monthly charge", "pay nothing"]) expect(t).toContain(part);
+      "from the first project you watch", "30 days after the card check", "its own monthly subscription", "billed from the day you add it", "end of its paid month", "next monthly charge", "pay nothing"]) expect(t).toContain(part);
+    expect(t.length).toBeLessThanOrEqual(1200); // Stripe's limit for the text at its pay button
     // Decision 041: no minimum charge for a workspace with no project.
     expect(t).not.toContain("at least one project");
     expect(termsText(false)).toContain("A project is billed from the day you add it");

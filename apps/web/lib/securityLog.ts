@@ -39,7 +39,7 @@ function targetLabel(e: Pick<SecurityEventItem, "targetId" | "targetEmail">): st
   return e.targetId ? `person ${e.targetId.slice(0, 8)}` : "a person";
 }
 
-const onProject = (e: Pick<SecurityEventItem, "projectName">) => (e.projectName ? ` on ${e.projectName}` : "");
+const onProject = (e: Pick<SecurityEventItem, "projectName" | "detail">) => (e.projectName ? ` on ${e.projectName}` : e.detail.kind === "workspace" ? " of the workspace" : "");
 
 // What happened, in one sentence without the actor.
 export function describeEvent(e: SecurityEventItem): string {
@@ -56,7 +56,7 @@ export function describeEvent(e: SecurityEventItem): string {
     case "role_changed":
       return `Changed the role of ${targetLabel(e)}${onProject(e)} from ${roleLabel(d.from)} to ${roleLabel(d.role)}`;
     case "member_removed":
-      return `Removed ${targetLabel(e)} (${roleLabel(d.role)}) from ${e.projectName ?? "a project"}`;
+      return `Removed ${targetLabel(e)} (${roleLabel(d.role)}) from ${e.projectName ?? (d.kind === "workspace" ? "the workspace" : "a project")}`;
     case "connection_added":
       return d.reattached === true ? "Reconnected a Supabase organization" : "Connected a Supabase organization";
     case "connection_removed":

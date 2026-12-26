@@ -58,10 +58,11 @@ export async function watchProjectsAction(formData: FormData): Promise<void> {
         paidTenant(pool, user.id, tenant, async (tx, role) => {
           if (role === "member") return null;
           const added = await watchProjects(tx, conn, projects);
-          for (const id of await projectIdsFor(tx, added)) {
+          const ids = await projectIdsFor(tx, added);
+          for (const id of ids) {
             await recordSecurityEvent(tx, { action: "project_added", actor: user.id, project: id, target: id });
           }
-          return added;
+          return ids;
         }),
     }).then(async (next) => {
       if (next.includes("added=")) await syncBillingAfterChange(pool, tenant);

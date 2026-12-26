@@ -5,7 +5,7 @@ import type { ProjectId, TenantId } from "@supahound/core/tenancy/scope";
 // project, so a link is the whole state: nothing is remembered in a cookie or browser storage.
 // Pure functions, so every branch is testable without a browser.
 
-export type ProjectPage = "dashboard" | "incidents" | "posture" | "findings" | "general" | "notifications" | "plan" | "people";
+export type ProjectPage = "dashboard" | "incidents" | "posture" | "findings" | "general" | "notifications" | "plan" | "people" | "setup";
 export type WorkspacePage = "overview" | "projects" | "billing" | "settings";
 
 const PROJECT_SUFFIX: Record<ProjectPage, string> = {
@@ -17,6 +17,7 @@ const PROJECT_SUFFIX: Record<ProjectPage, string> = {
   notifications: "/settings/notifications",
   plan: "/settings/plan",
   people: "/settings/people",
+  setup: "/setup",
 };
 
 export function projectPath(tenant: TenantId, project: ProjectId, page: ProjectPage = "dashboard"): string {

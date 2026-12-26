@@ -67,6 +67,11 @@ export async function recordClosure(tx: TenantTx, user: UserId, now: Date, acces
     [tx.tenantId, now],
   );
   await tx.query(
+    `UPDATE supahound.workspace_invites SET canceled_at = $2
+     WHERE tenant_id = $1 AND accepted_at IS NULL AND canceled_at IS NULL`,
+    [tx.tenantId, now],
+  );
+  await tx.query(
     `UPDATE supahound.billing_accounts SET exempt_owner = NULL, exempt_at = NULL, updated_at = now()
      WHERE tenant_id = $1 AND exempt_owner IS NOT NULL`,
     [tx.tenantId],
@@ -106,7 +111,8 @@ export async function deferPurge(tx: TenantTx, now: Date): Promise<void> {
 //
 // Deleted: Supabase connections (sealed tokens) and through them every project with its incidents,
 // findings, poll runs, service-key networks, usage, project roles and invites; OAuth states; scans
-// with their findings and jobs; security events (decision 044).
+// with their findings and jobs; security events (decision 044); sign-up answers, follow-up email
+// records and admin invites (decisions 053, 057, 058).
 // Kept: the tenants row, memberships (members still open the closed page), billing_accounts and
 // stripe_events (the payment history), audit_log (its rows lose their project link, decision 022),
 // scan domains and authorizations (the consent record), and the closure row.
@@ -123,6 +129,11 @@ export async function purgeHistory(tx: TenantTx, now: Date): Promise<boolean> {
   await tx.query("DELETE FROM supahound.projects WHERE tenant_id = $1", [tx.tenantId]);
   await tx.query("DELETE FROM supahound.oauth_states WHERE tenant_id = $1", [tx.tenantId]);
   await tx.query("DELETE FROM supahound.scans WHERE tenant_id = $1", [tx.tenantId]);
+  // The sign-up answers (decision 053).
+  await tx.query("DELETE FROM supahound.signup_answers WHERE tenant_id = $1", [tx.tenantId]);
+  await tx.query("DELETE FROM supahound.onboarding_emails WHERE tenant_id = $1", [tx.tenantId]);
+  // Admin invites hold addresses (decision 058).
+  await tx.query("DELETE FROM supahound.workspace_invites WHERE tenant_id = $1", [tx.tenantId]);
   // Security events are logs, not the record (decision 044).
   await tx.query("DELETE FROM supahound.security_events WHERE tenant_id = $1", [tx.tenantId]);
   return true;

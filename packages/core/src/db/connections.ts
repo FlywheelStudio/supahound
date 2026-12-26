@@ -66,10 +66,37 @@ export async function markDisconnected(
   };
 }
 
+// The live connection that already watches one of these projects, if any.
+async function liveConnectionFor(tx: TenantTx, refs: readonly string[] | null): Promise<ConnectionId | null> {
+  if (!refs || refs.length === 0) return null;
+  const [row] = await tx.query<{ id: string }>(
+    `SELECT c.id FROM supahound.connections c
+     WHERE c.tenant_id = $1 AND c.disconnected_at IS NULL
+       AND EXISTS (SELECT 1 FROM supahound.projects p
+                   WHERE p.tenant_id = c.tenant_id AND p.connection_id = c.id AND p.supabase_ref = ANY($2::text[]))
+     ORDER BY c.created_at, c.id LIMIT 1`,
+    [tx.tenantId, refs],
+  );
+  return row ? connectionId(row.id) : null;
+}
+
+// "Supabase", then "Supabase 2", "Supabase 3": the first name no connection here has. The OAuth
+// scopes do not include the organization's own name (decision 023). Disconnect asks the user to type it.
+async function nextLabel(tx: TenantTx): Promise<string> {
+  const rows = await tx.query<{ label: string }>("SELECT label FROM supahound.connections WHERE tenant_id = $1", [tx.tenantId]);
+  const taken = new Set(rows.map((r) => r.label));
+  for (let n = 1; ; n++) {
+    const label = n === 1 ? "Supabase" : `Supabase ${n}`;
+    if (!taken.has(label)) return label;
+  }
+}
+
 // Stores the token from an OAuth callback. When the new grant lists a project that a disconnected
 // connection of this workspace still holds (same Supabase project ref, so the same organization),
 // the token goes into that connection and its history is kept; its projects resume. Several such
-// connections merge into the most recent one. Otherwise a new connection is created.
+// connections merge into the most recent one. When a LIVE connection already watches a listed project,
+// the user approved the same organization again: the token replaces the one there, so one organization
+// is never two connections. Otherwise a new connection is created, with a name of its own.
 export async function storeConnection(
   tx: TenantTx,
   vault: TokenVault,
@@ -88,11 +115,20 @@ export async function storeConnection(
     )
     : [];
   if (matches.length === 0) {
+    const live = await liveConnectionFor(tx, listedRefs);
+    if (live) {
+      const sealed = vault.seal(token, { tenantId: tx.tenantId, connectionId: live });
+      await tx.query(
+        "UPDATE supahound.connections SET sealed_token = $3, key_version = $4, updated_at = $5 WHERE tenant_id = $1 AND id = $2",
+        [tx.tenantId, live, sealed, vault.keyVersionOf(sealed), now],
+      );
+      return { connection: live, reattached: false };
+    }
     const id = connectionId(randomUUID());
     const sealed = vault.seal(token, { tenantId: tx.tenantId, connectionId: id });
     await tx.query(
-      "INSERT INTO supahound.connections (id, tenant_id, label, sealed_token, key_version) VALUES ($1, $2, 'Supabase', $3, $4)",
-      [id, tx.tenantId, sealed, vault.keyVersionOf(sealed)],
+      "INSERT INTO supahound.connections (id, tenant_id, label, sealed_token, key_version) VALUES ($1, $2, $3, $4, $5)",
+      [id, tx.tenantId, await nextLabel(tx), sealed, vault.keyVersionOf(sealed)],
     );
     return { connection: id, reattached: false };
   }

@@ -26,8 +26,8 @@ const base: AlertEmailInput = {
       "Review this user's other requests in the incident timeline.",
     ],
   },
-  dashboardUrl: "https://app.supahound.test/w/t1",
-  settingsUrl: "https://app.supahound.test/w/t1/projects",
+  dashboardUrl: "https://app.supahound.test/w/t1/p/p1/incidents/i1",
+  settingsUrl: "https://app.supahound.test/w/t1/p/p1/settings/notifications",
 };
 
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
@@ -97,6 +97,8 @@ describe("renderIncidentEmail", () => {
 
   it("links only to Supahound's own pages", () => {
     expect(hrefs(email.html)).toEqual([base.dashboardUrl, base.settingsUrl]);
+    expect(email.html).toContain(">Open the incident</a>");
+    expect(email.text).toContain(`Open the incident: ${base.dashboardUrl}`);
   });
 
   it("is a complete, table-based HTML document with a plain-text part", () => {
