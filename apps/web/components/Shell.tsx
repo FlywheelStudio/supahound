@@ -104,16 +104,15 @@ function ProjectSwitcher({ tenant, role, projects, tiers, billingOn, active }: O
 
 function Group({ group }: { group: NavGroup }) {
   return (
-    // Phones: a wrapped row of links with no group labels, so the page starts above the fold.
-    <div className="mt-2 md:mt-4">
-      {group.label && <p className="mb-1 hidden px-2 text-xs font-semibold uppercase tracking-wide text-slate-500 md:block">{group.label}</p>}
-      <ul className="flex flex-wrap gap-1 md:block">
+    <div className="mt-4">
+      {group.label && <p className="mb-1 px-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{group.label}</p>}
+      <ul>
         {group.items.map((i) => (
           <li key={i.href}>
             <Link
               href={i.href}
               aria-current={i.current ? "page" : undefined}
-              className={`flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm ${i.current ? "bg-slate-200 font-medium text-slate-950" : "text-slate-700 hover:bg-slate-100"}`}
+              className={`flex items-center justify-between gap-2 rounded-md px-2 py-3 text-sm md:py-1.5 ${i.current ? "bg-slate-200 font-medium text-slate-950" : "text-slate-700 hover:bg-slate-100"}`}
             >
               {i.label}
               {i.soon && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-800">Soon</span>}
@@ -130,16 +129,27 @@ export function Shell(props: ShellProps) {
   const groups = active.kind === "project" ? projectNav(tenant, active.project.id, active.page) : [];
   return (
     <div className="min-h-screen md:flex">
-      <aside className="border-b border-slate-200 bg-slate-50 p-4 md:sticky md:top-0 md:h-screen md:w-64 md:shrink-0 md:overflow-y-auto md:border-b-0 md:border-r">
-        <p className="mb-3 flex items-center gap-2 px-2 text-sm font-semibold"><img src="/favicon.svg" alt="" width={20} height={20} className="h-5 w-5" />{PRODUCT_NAME}</p>
+      <aside className="relative border-b border-slate-200 bg-slate-50 p-4 md:sticky md:top-0 md:h-screen md:w-64 md:shrink-0 md:overflow-y-auto md:border-b-0 md:border-r">
+        {/* Phones: the links open from a menu, so the page starts at the top of the screen. A
+            checkbox holds the state, so it works without script; the key closes it on every page. */}
+        <input key={`${active.kind === "project" ? active.project.id : "ws"}-${active.page ?? ""}`} type="checkbox" id="nav-menu" aria-label="Menu" className="peer sr-only md:hidden" />
+        <label
+          htmlFor="nav-menu"
+          className="absolute right-4 top-2 flex h-11 cursor-pointer items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium peer-checked:bg-slate-200 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-emerald-600 md:hidden"
+        >
+          Menu
+        </label>
+        <p className="mb-5 flex items-center gap-2 px-2 text-sm font-semibold md:mb-3"><img src="/favicon.svg" alt="" width={20} height={20} className="h-5 w-5" />{PRODUCT_NAME}</p>
         <ProjectSwitcher {...props} />
-        <nav aria-label="Main">
-          {groups.map((g) => <Group key={g.label ?? "project"} group={g} />)}
-          <Group group={workspaceNav(tenant, active.kind === "workspace" ? active.page : null, billingOn)} />
-        </nav>
-        <form action="/auth/signout" method="post" className="mt-2 px-2 md:mt-6">
-          <button className="text-sm text-slate-600 hover:text-slate-950">Sign out</button>
-        </form>
+        <div className="hidden peer-checked:block md:block">
+          <nav aria-label="Main">
+            {groups.map((g) => <Group key={g.label ?? "project"} group={g} />)}
+            <Group group={workspaceNav(tenant, active.kind === "workspace" ? active.page : null, billingOn)} />
+          </nav>
+          <form action="/auth/signout" method="post" className="mt-2 px-2 md:mt-6">
+            <button className="py-3 text-sm text-slate-600 hover:text-slate-950 md:py-0">Sign out</button>
+          </form>
+        </div>
       </aside>
       <main className="min-w-0 flex-1 px-4 py-8 md:px-10">
         <div className="mx-auto max-w-4xl">{children}</div>

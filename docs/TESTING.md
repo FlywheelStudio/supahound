@@ -218,6 +218,8 @@ Scenario IDs are stable. Add new ones at the end. Use the "UAT scenario" issue t
 | UAT-W54 | An Enterprise workspace sees a 200-day-old incident (list and detail) and security event, not a 370-day-old one; the plan page says "1-year history"; clearing the flag hides them on the next request without deleting them (`incidents.uat.spec.ts`, decision 048) |
 | UAT-W55 | An owner marks a service-role incident's network as expected from the incident page and lands on Notifications with the mark listed and audited; the incident stops offering it; a viewer sees the network but no button, and a replayed owner form is refused; Remove clears the mark (`expectedNetworks.uat.spec.ts`, decision 050) |
 | UAT-W56 | A project goes from Starting to Monitoring; a lost posture scan makes it Partly monitoring; 20 minutes without a checked window makes it Not monitoring with the cause, even while a poll runs; revoked access links to Supabase connections (`status.uat.spec.ts`, #212) |
+| UAT-W57 | The dashboard lists open incidents, last 24 hours, posture and last 30 days in that order; the chart marks the hours nobody checked and has a table (`dashboard.uat.spec.ts`, #219) |
+| UAT-W58 | On a 360 px phone nothing runs off the screen, the status is on the first screen, and the navigation opens from a menu by touch and keyboard and closes after a choice (`dashboard.uat.spec.ts`, #219) |
 
 ### Billing (automated, `apps/web/e2e/specs/billing.uat.spec.ts` and `projectBilling.uat.spec.ts`, decisions 028 and 041)
 
@@ -504,5 +506,10 @@ Stripe is the fake in `apps/web/e2e/support/fakeStripe.ts`, reached through the 
 | A caller field is blind only when no caller was seen (#212) | `callerBlind` ignores `sawCallers` | 1 Postgres test fails |
 | Only Monitoring is green (#212) | Partly monitoring gets the `ok` tone | 1 web unit test fails |
 | The alert email opens its incident (#212) | The button links to the project | 1 Postgres test fails |
+| An hour with no run is not checked (#219) | `hourlyActivity` drops `r.id IS NOT NULL` | 1 Postgres test and UAT-W57 fail |
+| The chart keeps to its project (#219) | `hourlyActivity` drops the project filter | 1 Postgres test fails |
+| Failed polls add no checked time (#219) | `hourlyActivity` counts every status | 1 Postgres test fails |
+| Unchecked never reads as zero requests (#219) | `activityView` ignores the gap | 2 web unit tests fail |
+| The phone navigation starts closed (#219) | The phone menu is always open | UAT-W58 fails |
 
 Older mutation checks (RLS, vault, OAuth, ZDR guard, windows) are listed in each WIP doc's build log.

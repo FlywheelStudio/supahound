@@ -9,7 +9,7 @@ and the app opens that project's dashboard. Each project has these pages:
 
 | Page | Path under `/w/<tenant>/p/<project>` | State |
 | --- | --- | --- |
-| Dashboard | (none) | Monitoring status ([service-status.md](service-status.md), #212), open incidents, 30-day requests, plan, top 5 open incidents |
+| Dashboard | (none) | Monitoring status ([service-status.md](service-status.md), #212), top 5 open incidents, 24-hour activity, posture, last 30 days ([project-dashboard.md](project-dashboard.md), #219) |
 | Incidents | `/incidents` | 30-day history, newest first, and `/incidents/<id>` detail ([incident-history.md](incident-history.md), #44) |
 | Security scan | `/findings` | The newest finished scan of each attached domain ([scan-domains.md](scan-domains.md), #100) |
 | Settings → General | `/settings` | Name, ref, monitoring status, logs checked through; Security scan domains (attach, detach: owners and admins, #100); Remove (owners and admins) |
