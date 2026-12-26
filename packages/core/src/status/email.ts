@@ -36,7 +36,6 @@ const WHY: Partial<Record<MonitoringCause, string>> = {
   rate_limited: `Supabase is limiting how often Supahound may read these logs. ${NOTHING_TO_DO}`,
   query_failed: "Supabase could not return this project's logs. If the project is paused in Supabase, restore it there.",
   network_error: `Supahound cannot reach Supabase. ${NOTHING_TO_DO}`,
-  too_much_traffic: `This project sends more traffic than Supahound can read in one check. ${NOTHING_TO_DO}`,
 };
 
 function render(subject: string, paragraphs: string[], links: Links): RenderedEmail {

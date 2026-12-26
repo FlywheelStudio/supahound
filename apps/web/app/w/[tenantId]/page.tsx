@@ -19,6 +19,7 @@ import { postureLine } from "../../../lib/posture";
 import { withPool } from "../../../lib/db";
 import { mode, paidTenant, syncBillingAfterChange, toBillingIfUnpaid } from "../../../lib/billing";
 import { currentStep, onboardingSteps } from "../../../lib/onboarding";
+import { messageFor } from "../../../lib/security";
 import { requireUser } from "../../../lib/supabase";
 import { startConnect } from "./actions";
 
@@ -85,7 +86,7 @@ export default async function Workspace({
   const welcome = trialEnd
     ? NOTICES.welcome
     : { tone: "ok" as const, text: "Card confirmed and the hold released. No free trial is left, so each project you add is billed from the day you add it. Next, connect Supabase." };
-  const notice = query.welcome ? welcome : query.connected ? NOTICES.connected : query.reconnected ? NOTICES.reconnected : query.error ? NOTICES[query.error] : undefined;
+  const notice = query.welcome ? welcome : query.connected ? NOTICES.connected : query.reconnected ? NOTICES.reconnected : messageFor(NOTICES, query.error);
   const steps = onboardingSteps({ hasWorkspace: true, hasCard: mode() === "off" ? null : true, connections: data.connections, projects: data.projects.length });
   const setupLeft = currentStep(steps);
   const rows = data.projects.map((p) => {

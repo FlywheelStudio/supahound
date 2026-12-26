@@ -17,7 +17,7 @@ export type MonitoringCause =
   | "checks_blind";
 
 // Why a check cannot work: never a clean result (decision 024).
-export type BlindReason = "ownership_not_loaded" | "caller_not_in_logs" | "posture_not_loaded" | "posture_stale";
+export type BlindReason = "ownership_not_loaded" | "caller_not_in_logs" | "not_all_read" | "posture_not_loaded" | "posture_stale";
 
 export interface MonitoringFacts {
   createdAt: Date;
@@ -37,6 +37,9 @@ export interface MonitoringFacts {
   ownershipLoaded: boolean;
   // Checks whose caller fields keep arriving empty in this project's logs (issue #130).
   callerBlind: Detector[];
+  // Checks that several of the latest polls, though they saw traffic, could not run on all of it
+  // (decision 051: caps on what one poll reads).
+  notAllRead: Detector[];
   postureLoadedAt: Date | null;
 }
 
@@ -67,6 +70,8 @@ const CAUSE_OF: Readonly<Record<string, MonitoringCause>> = {
   rate_limited: "rate_limited",
   query_failed: "query_failed",
   network_error: "network_error",
+  rollup_partial: "too_much_traffic",
+  // Before decision 051.
   rollup_saturated: "too_much_traffic",
 };
 
@@ -79,6 +84,7 @@ export function blindChecks(f: MonitoringFacts, now: Date): MonitoringStatus["bl
   const blind = new Map<Detector, BlindReason>();
   if (!f.ownershipLoaded) blind.set("cross_tenant", "ownership_not_loaded");
   for (const d of f.callerBlind) if (!blind.has(d)) blind.set(d, "caller_not_in_logs");
+  for (const d of f.notAllRead) if (!blind.has(d)) blind.set(d, "not_all_read");
   const posture = f.postureLoadedAt === null ? "posture_not_loaded"
     : now.getTime() - f.postureLoadedAt.getTime() > POSTURE_STALE_MS ? "posture_stale" : null;
   if (posture) for (const d of POSTURE_CHECKS) blind.set(d, posture);

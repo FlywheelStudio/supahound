@@ -47,7 +47,7 @@ const CAUSE: Record<Exclude<MonitoringCause, "checks_blind">, { text: string; ac
   rate_limited: { text: `Supabase is limiting how often Supahound may read these logs. Supahound keeps retrying. ${NOTHING_TO_DO}`, action: null },
   query_failed: { text: "Supabase could not return this project's logs. If the project is paused in Supabase, restore it there. Otherwise Supahound keeps retrying.", action: null },
   network_error: { text: `Supahound could not reach Supabase. It keeps retrying. ${NOTHING_TO_DO}`, action: null },
-  too_much_traffic: { text: `This project sent more traffic than Supahound can read in one check. Supahound keeps retrying. ${NOTHING_TO_DO}`, action: null },
+  too_much_traffic: { text: `This project sends more traffic than Supahound can read in one check, so it checks the busiest requests only. ${NOTHING_TO_DO}`, action: null },
   internal: { text: `The last check failed on Supahound's side. It keeps retrying. ${NOTHING_TO_DO}`, action: null },
   delayed: { text: "No check has finished lately. If you just reconnected Supabase, the first one takes a few minutes. Otherwise the delay is on Supahound's side and there is nothing for you to do.", action: null },
   traffic_stopped: {
@@ -60,6 +60,7 @@ const CAUSE: Record<Exclude<MonitoringCause, "checks_blind">, { text: string; ac
 const BLIND_TEXT: Record<BlindReason, string> = {
   ownership_not_loaded: "Supahound could not read this project's RLS policies. It retries every hour.",
   caller_not_in_logs: "The logs do not say who made the requests.",
+  not_all_read: "There was more traffic than Supahound can read in one check, so it checked part of it.",
   posture_not_loaded: "Supahound has not read this project's database structure yet. It retries every hour.",
   posture_stale: "Supahound has not been able to read this project's database structure for two days.",
 };
@@ -84,7 +85,9 @@ export function statusView(s: MonitoringStatus): StatusView {
     return { ...base, text: `Supahound is reading this project's logs, with ${checksText(s)}.`, action: null };
   }
   const c = CAUSE[s.cause];
-  return { ...base, text: s.state === "not_monitoring" && s.checkedThrough ? `${c.text} ${CATCH_UP}` : c.text, action: c.action };
+  // Requests past the limit are recorded as a gap and never read again (decision 051).
+  const catchesUp = s.state === "not_monitoring" && s.checkedThrough !== null && s.cause !== "too_much_traffic";
+  return { ...base, text: catchesUp ? `${c.text} ${CATCH_UP}` : c.text, action: c.action };
 }
 
 export function checkedThroughText(s: Pick<MonitoringStatus, "checkedThrough">): string {

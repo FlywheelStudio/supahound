@@ -2,7 +2,7 @@ import type { Pool } from "pg";
 import {
   acceptBillingTerms, billedTiers, claimStripeEvent, getBilling, isStripeEventProcessed, listProjectSubscriptions, projectTiers,
   recordCardRejected, refreshProjectTiers, refreshStanding, relinkProjectSubscription, saveProjectSubscription, saveSeats,
-  saveSubscription, setStripeCustomer, startProjectBilling, trialAvailable, watchedProjects,
+  saveSubscription, setStripeCustomer, startProjectBilling, trialAvailable, trialAvailableToOwners, watchedProjects,
 } from "../db/billing.js";
 import { getClosure } from "../db/closure.js";
 import { applyPortalCancel } from "../db/removal.js";
@@ -97,6 +97,9 @@ export async function startCheckout(
   });
   if ("next" in state) return state.next;
 
+  // The page may be open for an admin: the trial rule is about the workspace's owners.
+  const trial = state.trial && (await trialAvailableToOwners(deps.pool, tenant));
+
   let customerId = state.customerId;
   if (!customerId) {
     // The same key for the same tenant, so a double click makes one customer, not two.
@@ -104,7 +107,7 @@ export async function startCheckout(
     await withTenant(deps.pool, tenant, (tx) => setStripeCustomer(tx, customerId!));
   }
   const session = await deps.stripe.createVerificationCheckout({
-    tenant, customerId, trial: state.trial,
+    tenant, customerId, trial,
     successUrl: `${deps.appUrl}/w/${tenant}/billing/return?session_id={CHECKOUT_SESSION_ID}`,
     cancelUrl: `${deps.appUrl}${billingPath(tenant, "canceled")}`,
   });
@@ -115,6 +118,8 @@ export type VerificationResult = "subscribed" | CardRejection | "pending" | "ign
 
 // Finishes a Checkout: checks the card, releases the hold, starts the trial. Runs from the
 // webhook and from the return URL; both may run at once or more than once, with the same result.
+// A session whose work is done is recorded, and opening it again changes nothing: a new card check
+// needs a new session.
 export async function completeVerification(
   deps: FlowDeps,
   sessionId: string,
@@ -125,7 +130,9 @@ export async function completeVerification(
   if (!tenant || (expectedTenant && tenant !== expectedTenant) || !s.customerId) return { tenant, result: "ignored" };
   if (s.status !== "complete" || !s.hold) return { tenant, result: "pending" };
 
-  const { billing, closed } = await withTenant(deps.pool, tenant, async (tx) => ({ billing: await getBilling(tx), closed: (await getClosure(tx)) !== null }));
+  const { billing, closed, done } = await withTenant(deps.pool, tenant, async (tx) => ({
+    billing: await getBilling(tx), closed: (await getClosure(tx)) !== null, done: await isStripeEventProcessed(tx, s.id),
+  }));
   // The session must belong to the customer this tenant created. Metadata alone is not enough.
   if (billing.customerId !== s.customerId) return { tenant, result: "ignored" };
   // A checkout begun before the workspace closed (decision 037): release the hold, start nothing.
@@ -133,6 +140,7 @@ export async function completeVerification(
     if (s.hold.releasable) await deps.stripe.releaseHold(s.hold.paymentIntentId);
     return { tenant, result: "ignored" };
   }
+  if (done) return { tenant, result: "subscribed" };
 
   const verdict = checkCard(s.hold);
   if (s.hold.releasable) await deps.stripe.releaseHold(s.hold.paymentIntentId);
@@ -149,22 +157,28 @@ export async function completeVerification(
   const existing = await deps.stripe.liveSubscription(s.customerId);
   const now = deps.now();
   if (existing) {
-    await withTenant(deps.pool, tenant, (tx) => saveSubscription(tx, existing, existing.cardVerifiedAt ?? now));
+    await withTenant(deps.pool, tenant, async (tx) => {
+      await saveSubscription(tx, existing, existing.cardVerifiedAt ?? now);
+      await claimStripeEvent(tx, s.id, "card_verification");
+    });
     return { tenant, result: "subscribed" };
   }
 
   // Decision 041: one subscription per project. The card check itself creates no subscription; it
   // starts the workspace's one trial (decision 032), which every project added during it shares.
   // One trial per workspace, ever, and none for an owner who had one elsewhere (decision 037): the
-  // session carries the owner check; the workspace check runs here again.
-  const trial = s.trialAllowed && billing.cardVerifiedAt === null && billing.trialEnd === null;
+  // session carries the check of the person who started it; the workspace and owner checks run here
+  // again, because the owners or their other workspaces may have changed since.
+  const trial = s.trialAllowed && (await trialAvailableToOwners(deps.pool, tenant));
   await deps.stripe.setInvoicePaymentMethod(s.customerId, s.hold.paymentMethodId, `default-pm-${s.id}`);
   await withTenant(deps.pool, tenant, (tx) => startProjectBilling(tx, now, trial ? new Date(now.getTime() + TRIAL_DAYS * DAY_MS) : null));
   // A new card after a failed one: projects whose subscription ended get a new one, billed now.
   try {
     await reconcileProjects(deps, tenant, { afterCardCheck: true });
+    await withTenant(deps.pool, tenant, (tx) => claimStripeEvent(tx, s.id, "card_verification"));
   } catch {
-    // The card is saved; the overview and the daily job reconcile again.
+    // The card is saved. The session stays open, so the webhook or the return URL can finish the
+    // subscriptions; the overview and the daily job reconcile too.
   }
   return { tenant, result: "subscribed" };
 }

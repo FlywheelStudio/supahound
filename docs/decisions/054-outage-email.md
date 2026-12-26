@@ -23,7 +23,9 @@ in Supabase (decision 037). The staff heartbeat (#133) tells the operator, not t
    emails too: off means no email about the project. Other thresholds do not, because without checks
    there is no severity to compare.
 5. **Not revoked access.** It has its own email, which says what to do. It closes an open outage.
-6. **A failed send** puts the state back, so the next poll tries again. Audit rows hold counts, the
+6. **Not too much traffic.** When a minute holds more than a poll can read, its busiest requests are
+   still checked (decision 051), so monitoring has not stopped. The project page shows the gap.
+7. **A failed send** puts the state back, so the next poll tries again. Audit rows hold counts, the
    cause and the outcome, never an address. A failure in this step never fails the poll.
 
 ## Consequences

@@ -34,6 +34,7 @@ A detector is blind when:
 | --- | --- |
 | The RLS policies never loaded (decision 024) | `cross_tenant` |
 | 3 or more of the newest 60 polls saw REST traffic with an empty caller field, and none saw a caller (#130) | `cross_tenant`, `service_role_misuse` |
+| 3 or more of the newest 10 polls could not check all the traffic they saw (decision 051) | any |
 | The posture scan never read the catalog, or not for 48 hours | `exposed_read`, `rpc_exposure`, `storage_listing` |
 
 ## The overview
