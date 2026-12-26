@@ -18,6 +18,7 @@ const TABLES = [
   "security_events",
   "public_tables",
   "expected_networks", "service_role_network_names",
+  "incident_fixes", "incident_fix_links", "normal_marks",
 ] as const;
 
 describe.skipIf(pgInfo === null)("tenant isolation in Postgres", () => {

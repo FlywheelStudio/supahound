@@ -1,16 +1,19 @@
 import { listPublicTables } from "@supahound/core/db/detectionSettings";
+import Link from "../../../../../../components/NavLink";
 import { getPostureScan, postureView } from "@supahound/core/db/posture";
 import { anonReadableTables, countBySeverity } from "@supahound/core/posture/findings";
 import { fixPrompt } from "@supahound/core/posture/fix";
 import { Notice, SeverityBadge, Shell } from "../../../../../../components/Shell";
 import { mode } from "../../../../../../lib/billing";
-import { ACCEPTED_LABEL, canMarkPublic, publicNoticeFrom, publicStatus, WRITES_OPEN_TEXT } from "../../../../../../lib/detectionSettings";
-import { utc } from "../../../../../../lib/nav";
+import { ACCEPTED_LABEL, publicStatus, WRITES_OPEN_TEXT } from "../../../../../../lib/detectionSettings";
+import { projectPath } from "../../../../../../lib/nav";
+import { canMarkNormal } from "../../../../../../lib/normal";
 import {
   canScan, countsText, graphqlHiddenNote, isPending, postureState, scanNoticeFrom, SOURCE_LABEL, sourceNotes, stateText,
 } from "../../../../../../lib/posture";
 import { loadProjectPage } from "../../../../../../lib/projectPage";
-import { markPublicAction, scanNowAction, unmarkPublicAction } from "./actions";
+import { markNormalAction } from "../settings/normal/actions";
+import { scanNowAction } from "./actions";
 
 // The project's posture (issue #11, decision 038): RLS coverage, open policies, views that skip
 // RLS, and Security Advisor lints, each with a fix prompt built from a template and the finding's
@@ -32,14 +35,13 @@ export default async function ProjectPosture({
   const { scan, view: { findings, hiddenGraphql }, marks } = d.extra;
   const query = await searchParams;
   const notice = scanNoticeFrom(query);
-  const publicNotice = publicNoticeFrom(query);
   const state = postureState(scan);
   const notes = sourceNotes(scan);
   const graphqlNote = state.kind === "scanned" ? graphqlHiddenNote(hiddenGraphql.length) : null;
   // Intentionally public tables (issue #160, decision 045).
   const publicTables = new Set(marks.map((m) => m.table));
   const readable = [...anonReadableTables(findings).keys()].filter((t) => !publicTables.has(t)).sort();
-  const canMark = canMarkPublic(d.projectRole);
+  const canMark = canMarkNormal(d.projectRole);
 
   return (
     <Shell tenant={tenant} role={d.role} projects={d.projects} tiers={d.tiers} billingOn={mode() !== "off"} active={{ kind: "project", project: p, page: "posture" }}>
@@ -121,26 +123,11 @@ export default async function ProjectPosture({
           and Supahound stops alerting on anonymous reads of it from the next poll, and shows its read findings as accepted.
           Findings that let anyone change the table stay open.
         </p>
-        {publicNotice && <Notice tone={publicNotice.tone}>{publicNotice.text}</Notice>}
-        {marks.length > 0 ? (
-          <ul aria-label="Tables marked intentionally public" className="mb-4 divide-y divide-slate-200 rounded-md border border-slate-200">
-            {marks.map((m) => (
-              <li key={m.table} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
-                <span className="font-mono">public.{m.table}</span>
-                <span className="text-slate-500">marked {utc(m.markedAt)}</span>
-                {canMark && (
-                  <form action={unmarkPublicAction} className="ml-auto">
-                    <input type="hidden" name="tenantId" value={tenant} />
-                    <input type="hidden" name="projectId" value={p.id} />
-                    <input type="hidden" name="table" value={m.table} />
-                    <button aria-label={`Unmark public.${m.table}`} className="rounded-md border border-slate-300 px-3 py-1 font-medium hover:bg-slate-50">Unmark</button>
-                  </form>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mb-4 text-sm text-slate-600">No table is marked intentionally public.</p>
+        {marks.length > 0 && (
+          <p className="mb-4 text-sm text-slate-700">
+            {marks.length === 1 ? "1 table is" : `${marks.length} tables are`} marked.{" "}
+            <Link href={projectPath(tenant, p.id, "normal")} className="underline">Review on Marked normal</Link>
+          </p>
         )}
         {canMark ? (
           readable.length > 0 && (
@@ -149,10 +136,11 @@ export default async function ProjectPosture({
                 <li key={t} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
                   <span className="font-mono">public.{t}</span>
                   <span className="text-slate-500">anyone with the anon key can read every row</span>
-                  <form action={markPublicAction} className="ml-auto">
+                  <form action={markNormalAction} className="ml-auto">
                     <input type="hidden" name="tenantId" value={tenant} />
                     <input type="hidden" name="projectId" value={p.id} />
-                    <input type="hidden" name="table" value={t} />
+                    <input type="hidden" name="kind" value="table" />
+                    <input type="hidden" name="name" value={t} />
                     <button aria-label={`Mark public.${t} intentionally public`} className="rounded-md bg-slate-950 px-3 py-1 font-medium text-white hover:bg-slate-800">
                       Mark intentionally public
                     </button>

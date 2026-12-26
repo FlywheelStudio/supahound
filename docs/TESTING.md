@@ -188,7 +188,7 @@ Scenario IDs are stable. Add new ones at the end. Use the "UAT scenario" issue t
 | UAT-W20 | Project settings: General with Remove, Notifications with SMS Coming soon, Plan, People (live since #24); Soon badge on Security scan |
 | UAT-W21 | A project ID from another workspace, a made-up ID and a malformed ID are each a 404 |
 | UAT-W22 | A viewer opens every project page but gets no Add project, no Remove and no alert form |
-| UAT-W23 | The incident list shows 30 days of open and resolved incidents, newest first, in keyset pages; a 31-day-old resolved one is gone (`incidents.uat.spec.ts`) |
+| UAT-W23 | The incident list shows 30 days of incidents of every status, newest first, in keyset pages; a 31-day-old quiet one is gone (`incidents.uat.spec.ts`) |
 | UAT-W24 | The incident detail shows the actor alias, signals, counts, time range, summary and suggested fix; no raw IDs; a summary from counts when none is stored |
 | UAT-W25 | Another workspace's, another project's, an old resolved, a made-up or a malformed incident, and a malformed cursor, are each a 404; so is my incident for another workspace's user |
 | UAT-W26 | An owner invites a colleague by email; signed out, they open the link, sign in, accept, and see only that project; the other project is a 404; the link works once (`people.uat.spec.ts`) |
@@ -212,11 +212,15 @@ Scenario IDs are stable. Add new ones at the end. Use the "UAT scenario" issue t
 | UAT-W48 | A project Viewer sees the plan and status but no portal button and no invoices; a replayed owner portal form is refused and opens no portal session |
 | UAT-W49 | The owner opens the Billing Portal from the plan page; the portal returns to that page |
 | UAT-W50 | Remove → the projects page, project dashboard, workspace billing and Plan & billing all say "stays active until <period end> and is deleted on <+7 days> unless you keep it"; Keep project on the plan page cancels the removal and resumes the same subscription (decision 042) |
-| UAT-W51 | An owner marks a table intentionally public on the Posture page: its read finding reads "Accepted (intentionally public)" and leaves the counts, the change is audited, a viewer gets no buttons and a replayed owner form is refused; Unmark restores the open finding (`posture.uat.spec.ts`, decision 045) |
+| UAT-W51 | An owner marks a table intentionally public on the Posture page and lands on the Marked normal list: its read finding reads "Accepted (intentionally public)" and leaves the counts, the change is audited, a viewer gets no buttons and a replayed owner form is refused; Remove restores the open finding (`posture.uat.spec.ts`, decisions 045 and 061) |
 | UAT-W52 | The owner sets the RPC burst threshold next to email alerts; it is audited; an out-of-range value and a viewer's replayed form are refused by the server (`alerts.uat.spec.ts`, decision 045) |
 | UAT-W53 | The owner reads a member's sign-in and an invite on Settings → Security log; the member gets no log and no link; the rows hold no address (`securityLog.uat.spec.ts`, decision 044) |
 | UAT-W54 | An Enterprise workspace sees a 200-day-old incident (list and detail) and security event, not a 370-day-old one; the plan page says "1-year history"; clearing the flag hides them on the next request without deleting them (`incidents.uat.spec.ts`, decision 048) |
-| UAT-W55 | An owner marks a service-role incident's network as expected from the incident page and lands on Notifications with the mark listed and audited; the incident stops offering it; a viewer sees the network but no button, and a replayed owner form is refused; Remove clears the mark (`expectedNetworks.uat.spec.ts`, decision 050) |
+| UAT-W55 | An owner opens "This is normal for my app" from an incident, reads what goes quiet, and confirms a network: it is listed, audited and emailed, the incident reads as marked normal and leaves the open list; a viewer sees who can, and a replayed owner form is refused; Remove brings the incident back (`markedNormal.uat.spec.ts`, decisions 050 and 061) |
+| UAT-W60 | An owner marks an incident fixed on its page, undoes it and marks it again; it leaves the open list; the same attack opens a new incident marked "Came back", linked both ways, and emails; a viewer gets no button and a replayed owner form is refused (`incidentFixed.uat.spec.ts`, decision 052) |
+| UAT-W61 | The alert email's link works in a browser with no session: opening it changes nothing, Confirm closes that one incident once and signs nobody in; everyone on the project is emailed; after Undo the used link is refused; a viewer's email has no link; a made-up link names no project |
+| UAT-W62 | A signed-out owner who opens the confirm page signs in and lands on it; a leaked key and a critical incident explain why they can't be marked and offer no Confirm (`markedNormal.uat.spec.ts`, decision 061) |
+| UAT-W63 | An owner marks a function normal for 90 days from its incident; near the end they keep it for 90 more and everyone is emailed; a viewer sees the end date, gets no buttons, and a replayed owner form is refused (`markedNormal.uat.spec.ts`, decision 062) |
 
 ### Billing (automated, `apps/web/e2e/specs/billing.uat.spec.ts` and `projectBilling.uat.spec.ts`, decisions 028 and 041)
 
@@ -460,8 +464,8 @@ Stripe is the fake in `apps/web/e2e/support/fakeStripe.ts`, reached through the 
 | The project's burst threshold reaches the detector (#160) | `pollProject` drops `rpcBurstHits` from the scan | UAT-D16 fails |
 | A mark accepts reads only (#160) | `acceptedAsPublic` accepts a policy with any open command | 1 unit test fails |
 | Only Owners and Admins mark, in RLS (#160) | The migration's INSERT/DELETE policies also allow `editor` | 1 Postgres test fails |
-| The server checks the role before a mark (#160) | `markPublicAction` skips `canMarkPublic` (RLS still refuses) | UAT-W51 fails (no role notice) |
-| The server checks the role before an expected-network mark (#185) | `markExpectedNetworkAction` skips `canMarkExpected` (RLS still refuses) | UAT-W55 fails (no role notice); checked 2026-11-24 |
+| The server checks the role before a mark (#160) | `markNormalAction` skips `canMarkNormal` (RLS still refuses) | UAT-W51 fails (no role notice) |
+| The server checks the role before an expected-network mark (#185) | `markNormalAction` skips `canMarkNormal` (RLS still refuses) | UAT-W55 fails (no role notice); checked 2026-11-24 |
 | Repeat suppression in the poller (#184) | `sendPendingAlerts` skips the `repeatAlertSent` check | 2 Postgres tests in `test/db/alerts.test.ts` fail |
 | Expected networks reach detector 4 (#185) | The detector ignores `expectedNetworks` | 2 poll tests in `test/db/expectedNetworks.test.ts` fail |
 | Storage: the rollup fetches anon list calls (#157) | `edgeRollupSql` drops the Storage branch | 1 unit test and UAT-D18 fail |
@@ -495,5 +499,58 @@ Stripe is the fake in `apps/web/e2e/support/fakeStripe.ts`, reached through the 
 | Enterprise: the security log shows a year (#170) | `listSecurityEvents` uses a fixed 90 days | 3 Postgres tests fail |
 | Enterprise: the detail shows a year (#170) | `getIncident` uses a fixed 30 days | 5 Postgres tests fail |
 | Enterprise: pages say "the last year" (#170) | `windowPhrase` always prints days | 1 web unit test fails |
+| A viewer cannot mark (#211) | The insert and update policies allow `viewer` | 1 test fails |
+| A mark carries the signed-in user's own name (#211) | The insert policy drops the `marked_by` check | 1 test fails |
+| No signed-in user reads a fix link (#211) | The `system_only` policy allows everyone | 1 test fails |
+| A fix link works once (#211) | `readLink` ignores `used_at` | 1 test fails |
+| A fix link expires (#211) | `readLink` ignores `expires_at` | 1 test fails |
+| A lost role stops the link (#211) | `readLink` ignores the role | 1 test fails |
+| A viewer gets no link (#211) | `sendPendingAlerts` makes a link for everyone | 3 tests fail |
+| A return emails inside the repeat window (#211) | `sendPendingAlerts` ignores `cameBack` | 1 test fails |
+| An empty answer is not a return (#211) | `linkReturnedFixes` counts `empty` | 1 test fails |
+| Another table is not a return (#211) | `linkReturnedFixes` ignores the target | 1 test fails |
+| Late rows from before the mark are not a return (#211) | `linkReturnedFixes` ignores `marked_at` | 1 test fails |
+| A mark is watched for 90 days (#211) | The window is 900 days | 1 test fails |
+| A rise in severity ends the mark (#211) | `ACTIVE_FIX` ignores severity | 1 test fails |
+| A repeat covers the same tables (#211) | `repeatAlertSent` ignores the target | 1 test fails |
+| Activity after the mark is a new incident (#211) | The engine ignores `fixedAt` | 3 tests fail |
+| One finding outside the marks keeps an incident open (#223) | `IS_NORMAL` ignores unmarked findings | 5 tests fail |
+| A mark covers network signals only (#223) | `MARKED_FINDING` ignores the signals | 1 test fails |
+| Another project's mark does not count (#223) | `MARKED_FINDING` ignores the project | 1 test fails |
+| No findings is not normal (#223) | `IS_NORMAL` drops the "has findings" check | 1 test fails |
+| A normal incident is not open and not emailed (#223) | `UNANSWERED` ignores marks | 2 tests fail |
+| Only Owners and Admins get the link (#223) | `sendPendingAlerts` ignores `mayMark` | 1 test fails |
+| A critical incident or a leaked key gets no link (#223) | `sendPendingAlerts` ignores `neverNormal` | 1 test fails |
+| No link with nothing to mark (#223) | `sendPendingAlerts` ignores `incidentCauses` | 1 test fails |
+| A marked cause is not offered again (#223) | `incidentCauses` ignores marks | 1 test fails |
+| The list holds one project (#223) | `listNormalMarks` ignores the project | 1 test fails |
+| Only a new mark is announced (#223) | `handleMarkNormal` always announces | 1 web unit test fails |
+| A burst of calls or listings is never covered (#230) | `MARKED_FINDING` ignores `rpc_burst`, or `list_burst` | 1 test fails each |
+| A signed-in mark never covers signed-out calls (#230) | `FUNCTION_KINDS` always includes `user_function` | 2 tests fail |
+| A mark ends (#230) | `LIVE_MARK` ignores `ends_at` | 2 tests fail |
+| An ended mark is not listed (#230) | `listNormalMarks` ignores `ends_at` | 1 test fails |
+| An ended mark can be made again (#230) | `markEnding` never replaces a row | 1 test fails |
+| Keep never revives an ended mark (#230) | `renewNormal` ignores `ends_at` | 1 test fails |
+| A burst is not offered (#230) | `incidentCauses` ignores `rpc_burst` | 1 test fails |
+| Editors and Viewers cannot mark, keep or remove (#230) | The policies allow `editor` | 2 tests fail |
+| A mark carries the signed-in user's own name (#230) | The policies drop the `marked_by` check | 1 test fails |
+| The database caps a mark at 90 days (#230) | The CHECK is dropped | 1 test fails |
+| One reminder per mark (#230) | `claimEndingMarks` ignores `reminded_at` | 3 tests fail |
+| No reminder before the last week (#230) | `claimEndingMarks` ignores `ends_at` | 1 test fails |
+| Only Owners and Admins are reminded (#230) | `sendMarkReminders` ignores `mayMark` | 3 tests fail |
+| A reminder nobody got is tried again (#230) | The marks are not released | 2 tests fail |
+| No reminder for a paused project (#230) | `claimEndingMarks` ignores `paused` | 1 test fails |
+| The data job deletes ended marks (#230) | `applyRetention` keeps them | 1 test fails |
+| Medium and low wait on the first day (#243) | `sendPendingAlerts` holds nothing | 3 tests fail |
+| Critical and high never wait (#243) | `heldOnFirstDay` ignores the severity | 3 tests fail |
+| A return never waits (#243) | `heldOnFirstDay` ignores `cameBack` | 1 test fails |
+| The day lasts 24 hours (#243) | `endQuietFirstDay` ignores `quiet_until` | 1 test fails |
+| A failed summary is tried again (#243) | The hold is not restored | 1 test fails |
+| The summary goes once (#243) | The incidents are not marked alerted | 2 tests fail |
+| The summary counts for the repeat rule (#243) | Its audit row names no incident | 1 test fails |
+| Answered incidents are left out (#243) | `endQuietFirstDay` ignores marks | 1 test fails |
+| The project's level applies (#243) | `endQuietFirstDay` ignores `email_alerts` | 1 test fails |
+| Dashboard-only incidents are left out (#243) | `firstDay` keeps them | 1 test fails |
+| A picked project starts quiet (#243) | `watchProjects` sets no `quiet_until` | 6 tests fail |
 
 Older mutation checks (RLS, vault, OAuth, ZDR guard, windows) are listed in each WIP doc's build log.

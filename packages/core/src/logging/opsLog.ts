@@ -77,6 +77,7 @@ export const OPS_EVENTS = {
   data_job_crashed: { workers: ["poller"], fields: ["tenant_id"], meaning: "Data job threw; the message is retried" },
   heartbeat: { workers: ["web", "poller"], fields: ["status", "sent", "failed"], meaning: "Staff heartbeat found a problem: email sent or throttled" },
   heartbeat_crashed: { workers: ["web", "poller"], fields: [], meaning: "The staff heartbeat check threw" },
+  project_notice_email_failed: { workers: ["web", "poller"], fields: ["project_id", "failed"], meaning: "Emails to a project's people about a mark (fixed by email link, normal, or ending soon) did not all send" },
   close_workspace_failed: { workers: ["web"], fields: ["tenant_id"], meaning: "Closing a workspace failed before anything was closed" },
   billing_return_failed: { workers: ["web"], fields: ["tenant_id"], meaning: "The Stripe return page could not sync billing" },
   billing_sync_failed: { workers: ["web"], fields: ["tenant_id"], meaning: "A billing sync after a change failed" },

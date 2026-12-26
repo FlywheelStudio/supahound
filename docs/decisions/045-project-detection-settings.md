@@ -1,5 +1,7 @@
 # 045: Per-project detection settings: intentionally public tables and the RPC burst threshold
 
+Amended by 061: marks are listed and removed on Settings → Marked normal, and an incident they fully cover reads "Marked normal".
+
 Date: 2026-11-22 · Issue #160 · Builds on 030 (alert threshold), 036 (project roles), 038 (posture)
 
 ## Context
