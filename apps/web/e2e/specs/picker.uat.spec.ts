@@ -39,17 +39,20 @@ test.describe("UAT: choose the projects Supahound watches", () => {
     await page.getByRole("link", { name: "Choose projects" }).click();
     await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
 
+    await expect(page.getByTestId("project-price")).toContainText(/\$19\.99 a month.*Free until your trial ends on \d{4}-\d{2}-\d{2}/);
     await expect(page.getByLabel(/Old/)).toBeDisabled();
     await expect(page.getByText("(inactive; cannot be watched)")).toBeVisible();
     await page.getByLabel(/Shop/).check();
     await page.getByRole("button", { name: "Watch selected projects" }).click();
     await expect(page.getByRole("status")).toHaveText(/Watching 1 new project/);
-    await expect(page.getByRole("list", { name: "Watched projects" })).toContainText("Shop");
+    await expect(page.getByRole("heading", { name: "Setup check" })).toBeVisible();
     expect(await watchedRefs(tenant)).toEqual([SHOP]);
+    await page.goto(`/w/${tenant}/projects`);
+    await expect(page.getByRole("list", { name: "Watched projects" })).toContainText("Shop");
 
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Overview" }).click();
-    await expect(page.getByRole("listitem").filter({ hasText: "Shop" })).toContainText("waiting for first poll");
-    await expect(page.getByRole("heading", { name: "Finish setup" })).toBeVisible(); // plan and alerts remain
+    await expect(page.getByRole("listitem").filter({ hasText: "Shop" })).toContainText("Starting");
+    await expect(page.getByRole("heading", { name: "Finish setup" })).toHaveCount(0); // the first watched project ends setup
     await expect(page.getByRole("link", { name: "Choose projects" })).toHaveCount(0);
   });
 

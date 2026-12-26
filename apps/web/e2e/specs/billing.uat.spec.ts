@@ -2,7 +2,7 @@ import { newState } from "@supahound/core/supabase/oauth";
 import { tenantId } from "@supahound/core/tenancy/scope";
 import { expect, test, type Page } from "@playwright/test";
 import { adminQuery } from "../support/seed";
-import { signIn, uniqueEmail } from "../support/session";
+import { signIn, submitWorkspace, uniqueEmail } from "../support/session";
 
 // UAT for billing with a validated card (decision 028, docs/TESTING.md UAT-B*). The real Worker
 // and Postgres; Stripe is the fake in support/fakeStripe.ts, reached through the real Stripe SDK.
@@ -15,14 +15,14 @@ const BILLING_URL = /\/w\/([0-9a-f-]{36})\/billing(\?.*)?$/;
 async function newWorkspace(page: Page, tag: string): Promise<string> {
   await signIn(page, uniqueEmail(tag));
   await page.getByLabel("Workspace name").fill(`Billing ${tag}`);
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await submitWorkspace(page);
   await expect(page).toHaveURL(BILLING_URL);
   return BILLING_URL.exec(new URL(page.url()).pathname)![1]!;
 }
 
 async function toCheckout(page: Page): Promise<void> {
   await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Add card and start trial" }).click();
+  await page.getByRole("button", { name: "Add card and continue" }).click();
   await expect(page.getByRole("heading", { name: "Fake Stripe Checkout" })).toBeVisible();
 }
 
@@ -64,7 +64,10 @@ async function watchedProject(page: Page, tenant: string, name: string): Promise
 test.describe("UAT: a validated card before any use", () => {
   test("UAT-B1 a new workspace can open nothing but billing", async ({ page }) => {
     const tenant = await newWorkspace(page, "b1");
-    await expect(page.getByRole("heading", { name: "Add a card to start your 7-day free trial" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Add a card to get your 7-day free trial" })).toBeVisible();
+    await expect(page.getByLabel("What it costs")).toContainText("$19.99 a month for each project");
+    await expect(page.getByText("Signed in as b1-")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
     for (const path of [`/w/${tenant}`, `/w/${tenant}/projects`]) {
       await page.goto(path);
       await expect(page, path).toHaveURL(new RegExp(`/w/${tenant}/billing$`));
@@ -79,7 +82,7 @@ test.describe("UAT: a validated card before any use", () => {
     const tenant = await newWorkspace(page, "b2");
     // Skip the browser's own check to prove the server enforces it.
     await page.getByRole("checkbox").evaluate((el) => el.removeAttribute("required"));
-    await page.getByRole("button", { name: "Add card and start trial" }).click();
+    await page.getByRole("button", { name: "Add card and continue" }).click();
     await expect(page).toHaveURL(new RegExp(`/w/${tenant}/billing\\?error=terms$`));
     await expect(page.getByRole("alert")).toContainText("accept the terms");
     await expect(page.locator("#billing-terms")).toContainText("we contact you about Enterprise");
@@ -93,19 +96,19 @@ test.describe("UAT: a validated card before any use", () => {
     expect((await billingRow(tenant))!.terms_accepted_at).not.toBeNull();
   });
 
-  test("UAT-B3 a good card starts a 7-day trial, releases the hold and opens the workspace", async ({ page }) => {
+  test("UAT-B3 a good card grants a 7-day trial that waits for the first project, releases the hold and opens the workspace", async ({ page }) => {
     const tenant = await newWorkspace(page, "b3");
     await toCheckout(page);
     await page.getByRole("link", { name: "Pay with a good card", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/w/${tenant}\\?welcome=1$`));
     await expect(page.getByText("Card confirmed and the hold released")).toBeVisible();
-    await expect(page.getByText(/Your free trial ends on \d{4}-\d{2}-\d{2}/)).toBeVisible();
+    await expect(page.getByText(/7-day free trial starts when you watch your first project, or on \d{4}-\d{2}-\d{2}/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Connect Supabase" })).toBeVisible();
 
-    // Decision 041: the card check starts the workspace trial and creates no subscription.
+    // Decision 041: the card check creates no subscription. Decision 055: the trial waits, 30 days at most.
     const row = await billingRow(tenant);
     expect([row!.billing_model, row!.status, row!.starter_seats, row!.verification_error, row!.card_verified_at !== null]).toEqual(["project", "none", null, null, true]);
-    expect(row!.trial_end!.getTime()).toBeGreaterThan(Date.now() + 6.9 * 86_400_000);
+    expect(row!.trial_end!.getTime()).toBeGreaterThan(Date.now() + 36.9 * 86_400_000);
     const state = await stripeState();
     const session = state.sessions.find((s) => s.metadata.tenant_id === tenant)!;
     expect(session.payment_intent!.status).toBe("canceled"); // the $1 hold is released, never captured
@@ -133,7 +136,8 @@ test.describe("UAT: a validated card before any use", () => {
       await toCheckout(page);
       await page.getByRole("link", { name: link }).click();
       await expect(page).toHaveURL(new RegExp(`/w/${tenant}/billing\\?error=${card}$`));
-      await expect(page.getByRole("alert")).toContainText(text);
+      // Leaving Checkout is a choice, not an error.
+      await expect(page.getByRole(card === "canceled" ? "status" : "alert")).toContainText(text);
       const row = await billingRow(tenant);
       expect(row!.status).toBe("none");
       const state = await stripeState();
@@ -193,7 +197,7 @@ test.describe("UAT: a validated card before any use", () => {
     await member.goto(`/w/${tenant}`);
     await expect(member).toHaveURL(new RegExp(`/w/${tenant}/billing$`));
     await expect(member.getByText("Ask a workspace owner or admin to add one")).toBeVisible();
-    await expect(member.getByRole("button", { name: "Add card and start trial" })).toHaveCount(0);
+    await expect(member.getByRole("button", { name: "Add card and continue" })).toHaveCount(0);
     await member.close();
   });
 
@@ -250,14 +254,16 @@ test.describe("UAT: a validated card before any use", () => {
     const email = staffEmail("b13");
     await signIn(page, email);
     await page.getByLabel("Workspace name").fill("Billing b13 staff");
-    await page.getByRole("button", { name: "Create workspace" }).click();
+    await submitWorkspace(page);
+    // The address passes the overview once on its way to billing, which grants the exemption.
+    await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
     await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}$/);
     const tenant = /\/w\/([0-9a-f-]{36})$/.exec(new URL(page.url()).pathname)![1]!;
     await page.goto(`/w/${tenant}/projects`);
     await expect(page).toHaveURL(new RegExp(`/w/${tenant}/projects$`));
     await page.goto(`/w/${tenant}/billing`);
     await expect(page.getByRole("region", { name: "Complimentary workspace" })).toContainText("Complimentary");
-    await expect(page.getByRole("button", { name: "Add card and start trial" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add card and continue" })).toHaveCount(0);
     // No Stripe customer, no Checkout, no subscription.
     expect(await billingRow(tenant)).toMatchObject({ status: "none", card_verified_at: null });
     expect((await stripeState()).sessions.filter((s) => s.metadata.tenant_id === tenant)).toHaveLength(0);
@@ -272,7 +278,7 @@ test.describe("UAT: a validated card before any use", () => {
     await adminQuery("INSERT INTO supahound.memberships (tenant_id, user_id, role) VALUES ($1, $2, 'owner')", [tenant, await userId(customer)]);
     await page.goto(`/w/${tenant}`);
     await expect(page).toHaveURL(new RegExp(`/w/${tenant}/billing$`));
-    await expect(page.getByRole("button", { name: "Add card and start trial" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add card and continue" })).toBeVisible();
   });
 
   test("UAT-B14 a staff member in a customer's workspace does not make it free", async ({ page, browser }) => {
@@ -283,7 +289,7 @@ test.describe("UAT: a validated card before any use", () => {
     await adminQuery("INSERT INTO supahound.memberships (tenant_id, user_id, role) VALUES ($1, $2, 'admin')", [tenant, await userId(email)]);
     await staff.goto(`/w/${tenant}`);
     await expect(staff).toHaveURL(new RegExp(`/w/${tenant}/billing$`));
-    await expect(staff.getByRole("button", { name: "Add card and start trial" })).toBeVisible();
+    await expect(staff.getByRole("button", { name: "Add card and continue" })).toBeVisible();
     expect(await adminQuery("SELECT 1 FROM supahound.billing_accounts WHERE tenant_id = $1 AND exempt_owner IS NOT NULL", [tenant])).toHaveLength(0);
     await staff.close();
   });

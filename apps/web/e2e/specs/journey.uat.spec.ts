@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { adminQuery, pollAttack, sha256Hex } from "../support/seed";
+import { adminQuery, pollAttack, seedConnection, sha256Hex } from "../support/seed";
 import { WORKSPACE_URL, createPaidWorkspace, openSignInLink, requestMagicLink, signIn, tenantFromUrl, uniqueEmail } from "../support/session";
 
 // User acceptance scenarios for the web app (docs/testing.md, UAT-W*). Each runs the real
@@ -162,6 +162,77 @@ test.describe("UAT: from email to a watched workspace", () => {
     await page.getByRole("button", { name: "Sign out" }).click();
     await page.goto("/app");
     await expect(page).toHaveURL(/\/login$/);
+  });
+
+  test("UAT-W70 no workspace without all three answers; the answers are saved with it and shown nowhere", async ({ page }) => {
+    const email = uniqueEmail("w70");
+    await signIn(page, email);
+    await expect(page.getByLabel("Workspace name")).toHaveValue("Example"); // from the address
+    await page.getByLabel("Workspace name").fill("Questions Co");
+    const mine = () => adminQuery<{ role: string; business_type: string; company_size: string; name: string }>(
+      `SELECT a.role, a.business_type, a.company_size, t.name FROM supahound.signup_answers a
+       JOIN supahound.tenants t ON t.id = a.tenant_id JOIN supahound.memberships m ON m.tenant_id = a.tenant_id AND m.user_id = a.answered_by
+       WHERE m.email = $1`, [email]);
+
+    // The browser stops an empty form; a replayed one is refused by the server.
+    await page.getByRole("button", { name: "Create workspace" }).click();
+    await expect(page).toHaveURL(/\/onboarding$/);
+    await page.getByRole("radio", { name: "Vibe coder" }).check({ force: true });
+    await page.getByRole("radio", { name: "Personal or side project" }).check({ force: true });
+    await page.getByRole("radio", { name: "Just me" }).evaluate((el: HTMLInputElement) => { el.value = "a million"; el.checked = true; });
+    await page.getByRole("button", { name: "Create workspace" }).click();
+    await expect(page.getByRole("alert")).toHaveText("Answer all three questions to continue.");
+    expect(await mine()).toEqual([]);
+
+    for (const name of ["Vibe coder", "Personal or side project", "Just me"]) await page.getByText(name, { exact: true }).click();
+    await page.getByLabel("Workspace name").fill("Questions Co");
+    await page.getByRole("button", { name: "Create workspace" }).click();
+    await expect(page).toHaveURL(/\/billing$/);
+    expect(await mine()).toEqual([{ role: "vibe_coder", business_type: "personal", company_size: "1", name: "Questions Co" }]);
+  });
+
+  test("UAT-W71 the check-your-email page shows the address, sends again, and takes another address", async ({ page }) => {
+    const email = uniqueEmail("w71");
+    await page.goto("/login?signup=1");
+    await page.getByLabel("Work email").fill(email);
+    await page.getByRole("button", { name: "Email me a sign-up link" }).click();
+    await expect(page.getByText(email)).toBeVisible();
+    expect(page.url()).not.toContain("w71");
+    const count = async () => ((await (await fetch(`${process.env.E2E_AUTH_URL}/__test/sent`)).json()) as { email: string }[]).filter((s) => s.email === email).length;
+    expect(await count()).toBe(1);
+    await page.getByRole("button", { name: "Send it again" }).click();
+    await expect.poll(count).toBe(2);
+    await expect(page.getByRole("heading", { name: "Create your Supahound account" })).toBeVisible();
+    await page.getByRole("link", { name: "Use another address" }).click();
+    await expect(page.getByLabel("Work email")).toHaveValue("");
+    await expect(page.getByRole("button", { name: "Email me a sign-up link" })).toBeVisible();
+  });
+
+  test("UAT-W72 a signed-out user returns to the page they opened", async ({ page }) => {
+    const email = uniqueEmail("w72");
+    await signIn(page, email);
+    await page.getByLabel("Workspace name").fill("Return Co");
+    const tenant = await createPaidWorkspace(page);
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.goto(`/w/${tenant}/settings`);
+    await expect(page).toHaveURL(new RegExp(`/login\\?next=%2Fw%2F${tenant}%2Fsettings$`));
+    await page.getByLabel("Work email").fill(email);
+    await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+    await expect(page.getByText("Check your email for a sign-in link.")).toBeVisible();
+    const sent = (await (await fetch(`${process.env.E2E_AUTH_URL}/__test/sent`)).json()) as { email: string; tokenHash: string; type: string }[];
+    await openSignInLink(page, sent.filter((s) => s.email === email).at(-1)!);
+    await expect(page).toHaveURL(new RegExp(`/w/${tenant}/settings$`));
+  });
+
+  test("UAT-W73 an owner can start connecting a second Supabase organization", async ({ page }) => {
+    await signIn(page, uniqueEmail("w73"));
+    await page.getByLabel("Workspace name").fill("Two Orgs");
+    const tenant = await createPaidWorkspace(page);
+    await seedConnection(tenant, `e2e-w73-${tenant}`);
+    await page.route("https://api.supabase.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<h1>Supabase consent (stub)</h1>" }));
+    await page.goto(`/w/${tenant}/projects`);
+    await page.getByRole("button", { name: "Connect another organization" }).click();
+    await expect(page.getByRole("heading", { name: "Supabase consent (stub)" })).toBeVisible();
   });
 
   test("UAT-W10 the magic-link form gives the same answer for any address", async ({ page }) => {

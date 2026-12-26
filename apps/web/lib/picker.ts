@@ -1,9 +1,10 @@
 import type { ProjectRole } from "@supahound/core/db/people";
 import type { Role } from "@supahound/core/db/user";
+import { projectPath } from "./nav";
 import { canRemoveProject } from "./people";
 import { isPickable, ManagementApiError, PROJECT_REF, type SupabaseProject } from "@supahound/core/supabase/management";
 import { OAuthError } from "@supahound/core/supabase/oauth";
-import type { ConnectionId, TenantId } from "@supahound/core/tenancy/scope";
+import type { ConnectionId, ProjectId, TenantId } from "@supahound/core/tenancy/scope";
 
 // The project picker (issue #9) as pure functions, so every branch is testable. The form is never
 // trusted: the server lists the connection's projects again and inserts only refs Supabase
@@ -31,8 +32,8 @@ export interface WatchDeps {
   // in this tenant). Never fetches a token for a member. Throws OAuthError if a refresh fails.
   prepare: (connection: ConnectionId) => Promise<{ role: Role; token: string | null }>;
   list: (token: string) => Promise<SupabaseProject[]>;
-  // Inside a second paidTenant: re-checks the role, then inserts. Null if no longer allowed.
-  insert: (connection: ConnectionId, projects: { ref: string; name: string }[]) => Promise<string[] | null>;
+  // Inside a second paidTenant: re-checks the role, then inserts. The new projects' IDs; null if no longer allowed.
+  insert: (connection: ConnectionId, projects: { ref: string; name: string }[]) => Promise<ProjectId[] | null>;
 }
 
 export async function handleWatch(tenant: TenantId, connection: ConnectionId, values: unknown[], deps: WatchDeps): Promise<string> {
@@ -62,7 +63,8 @@ export async function handleWatch(tenant: TenantId, connection: ConnectionId, va
 
   const added = await deps.insert(connection, chosen);
   if (added === null) return picksPath(tenant, "role");
-  return picksPath(tenant, "added", added.length);
+  // The setup check of the first one shows that monitoring works (decision 056).
+  return added[0] ? `${projectPath(tenant, added[0], "setup")}?added=${added.length}` : picksPath(tenant, "added", 0);
 }
 
 // Remove needs the exact project name typed back (surrounding spaces ignored). Allowed for the

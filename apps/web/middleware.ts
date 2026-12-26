@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { env } from "cloudflare:workers";
 import { logSecurityEvent } from "@supahound/core/db/securityEvents";
 import { NextResponse, type NextRequest } from "next/server";
-import { cookieOptions, isSafeMethod, isSameOrigin, isStaticAsset, newNonce, setSecurityHeaders, SIGNED_ROUTES } from "./lib/security";
+import { cookieOptions, isSafeMethod, isSameOrigin, isStaticAsset, newNonce, PATH_HEADER, setSecurityHeaders, SIGNED_ROUTES } from "./lib/security";
 
 // 1. Reject cross-origin state changes (CSRF), with a security event in Workers logs (decision
 //    044). Signed server-to-server routes are exempt and verify their own signatures.
@@ -31,6 +31,8 @@ export async function middleware(request: NextRequest) {
   // Build files need no session. Every path, these too, goes through the method check above.
   if (signed || isStaticAsset(path)) return secure(NextResponse.next());
 
+  // For requireUser: where to return after sign-in. The path only, never the query string.
+  request.headers.set(PATH_HEADER, path);
   let response = NextResponse.next({ request });
   const supabase = createServerClient(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY, {
     cookieOptions: cookieOptions(env.APP_URL),

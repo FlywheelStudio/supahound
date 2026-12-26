@@ -61,6 +61,7 @@ project for it.
 | `SUPAHOUND_BILLING_EXEMPT_DOMAINS` | Your staff email domains, comma-separated; workspaces whose only owner uses one need no card (decision 029). Empty: none | web | var | no |
 | `SUPPORT_EMAIL`, `TERMS_URL`, `PRIVACY_URL` | Your own | web | var | no |
 | `SUPAHOUND_STAFF_ALERT_EMAIL` | Your operator address, or a comma-separated list. Emailed when polling stops or mostly fails (see [Heartbeat](#heartbeat)). Empty: off | both Workers, the same value | var or secret | no |
+| `SUPAHOUND_SIGNUP_QUESTIONS` | `on` asks three questions at sign-up (role, kind of business, company size) and saves them in `supahound.signup_answers`. Leave it `off` unless your privacy policy covers them | web |
 
 Without `AI_GATEWAY_API_KEY`, incident summaries use template text and no model is called. With
 it, every call asks for zero data retention (decision 005), which needs a Vercel Pro or
@@ -314,8 +315,9 @@ time as polling stops, nothing emails, and the poller cannot report a stop on it
 that case, add a check outside both Workers: any log alert or monitor that fires when the poller
 cron's `polls_enqueued` log line (Workers Logs, once a minute) stops arriving.
 
-Customers see their side of it as a **log gap**: the project page shows one when the newest 60
-polls counted no edge-log request after earlier traffic. Each poll counts the window's requests with
+Customers see their side of it as the project's **monitoring status**
+([features/service-status.md](features/service-status.md)): "Not monitoring" once no logs were
+checked for 15 minutes, and "No traffic seen" when the newest 60 polls counted no edge-log request. Each poll counts the window's requests with
 the billing count query (one number, audited with the rollup).
 
 ## The scan funnel

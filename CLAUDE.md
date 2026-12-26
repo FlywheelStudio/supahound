@@ -93,6 +93,7 @@ prints the wrangler output. Prove each new check can fail before you trust it (d
 | `packages/core/src/supabase/` | Supabase OAuth (PKCE, state, exchange) and locked token refresh |
 | `packages/core/src/incidents/` | Incident engine: per actor, 15-minute window |
 | `packages/core/src/explainer/` | Features, validator, template; `llm.ts` is the ONLY model caller (ZDR) |
+| `packages/core/src/status/` | Monitoring status per project: six states, cause, blind detectors (#212) |
 | `packages/core/src/poller/` | One tenant-scoped poll; scheduler helpers |
 | `apps/poller/` | Cloudflare Worker: cron → queue → poll, via Hyperdrive |
 | `apps/log-sink/` | Tail Worker: the web and poller Workers' `opsLog` events, filtered, to R2 for 90 days (decision 047) |

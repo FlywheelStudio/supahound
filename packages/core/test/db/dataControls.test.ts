@@ -530,6 +530,21 @@ describe.skipIf(pgInfo === null)("disconnecting Supabase (decision 037)", () => 
     expect(c).toEqual({ disconnected_at: null, delete_after: null });
   });
 
+  it("gives each organization its own name, and one organization never becomes two connections", async () => {
+    const w = await workspace(db, "Disc Second");
+    const store = (token: string, refs: string[] | null) => withTenant(db.app, w.tenant, (tx) => storeConnection(tx, db.vault, token, refs, now));
+    const second = await store("second-org", ["secondorgref00000001"]);
+    const third = await store("third-org", null);
+    // The first organization, approved again: its live connection gets the new token.
+    expect(await store("first-org-again", [w.ref, "firstorgother0000001"])).toEqual({ connection: w.connection, reattached: false });
+    const labels = await withTenant(db.app, w.tenant, (tx) => repo.listConnections(tx));
+    expect(Object.fromEntries(labels.map((c) => [c.id, c.label]))).toEqual({
+      [w.connection]: "Supabase", [second.connection]: "Supabase 2", [third.connection]: "Supabase 3",
+    });
+    const token = (id: ConnectionId) => withTenant(db.app, w.tenant, (tx) => repo.openConnectionToken(tx, db.vault, id));
+    expect([await token(w.connection), await token(second.connection)]).toEqual(["first-org-again", "second-org"]);
+  });
+
   it("cannot reach another tenant's connection, and leaves that tenant exactly as it was", async () => {
     const mine = await workspace(db, "Disc Mine");
     const theirs = await workspace(db, "Disc Theirs");

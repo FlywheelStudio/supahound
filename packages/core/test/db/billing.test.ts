@@ -168,13 +168,13 @@ describe.skipIf(pgInfo === null)("billing with a validated card", () => {
   });
 
   describe("the card check", () => {
-    it("starts the workspace's 7-day trial on a validated card, creates no subscription, and releases the hold (decision 041)", async () => {
+    it("grants the workspace's one trial on a validated card, waiting for the first project (decision 055), creates no subscription, and releases the hold (decision 041)", async () => {
       const before = Date.now();
       const t = await paidWorkspace("Trial");
       const b = await withTenant(db.app, t, getBilling);
       expect([b.model, b.status, b.subscriptionId, b.seats, b.cardVerifiedAt !== null, b.verificationError]).toEqual(["project", "none", null, null, true, null]);
-      expect(b.trialEnd!.getTime()).toBeGreaterThanOrEqual(before + 7 * 86_400_000 - 1000);
-      expect(b.trialEnd!.getTime()).toBeLessThanOrEqual(Date.now() + 7 * 86_400_000);
+      expect(b.trialEnd!.getTime()).toBeGreaterThanOrEqual(before + 37 * 86_400_000 - 1000);
+      expect(b.trialEnd!.getTime()).toBeLessThanOrEqual(Date.now() + 37 * 86_400_000);
       expect(projectSubsOf(t)).toEqual([]);
       const session = [...stripe.sessions.values()].find((x) => x.tenant === t)!;
       expect(session.hold!.releasable).toBe(false);

@@ -10,11 +10,13 @@ export function isTier(v: unknown): v is Tier {
 }
 
 export const TRIAL_DAYS = 7;
+// The trial starts at the first watched project, or this long after the card check (decision 055).
+export const TRIAL_START_BY_DAYS = 30;
 // The authorization that validates the card, in cents. Released at once, never captured.
 export const VERIFICATION_HOLD_CENTS = 100;
 export const VERIFICATION_CURRENCY = "usd";
 // Bump when the billing terms on the billing page change; stored with each acceptance.
-export const TERMS_VERSION = "2026-11-12.1";
+export const TERMS_VERSION = "2026-12-25.1";
 
 export const PRICE_CENTS: Record<Tier, number> = { starter: 1999, pro: 9900 };
 export const PRICE_LABEL: Record<Tier, string> = { starter: "$19.99", pro: "$99" };
