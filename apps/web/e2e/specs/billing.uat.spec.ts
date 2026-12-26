@@ -252,6 +252,9 @@ test.describe("UAT: a validated card before any use", () => {
     await page.getByLabel("Workspace name").fill("Billing b13 staff");
     await page.getByRole("button", { name: "Create workspace" }).click();
     await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}$/);
+    // A new staff workspace passes through Billing, which grants the exemption, and comes back. The URL
+    // alone also matches on the way there.
+    await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
     const tenant = /\/w\/([0-9a-f-]{36})$/.exec(new URL(page.url()).pathname)![1]!;
     await page.goto(`/w/${tenant}/projects`);
     await expect(page).toHaveURL(new RegExp(`/w/${tenant}/projects$`));
