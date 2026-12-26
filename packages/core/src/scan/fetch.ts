@@ -6,6 +6,7 @@
 // is `supabaseRestRootGet` (decision 046): one GET to the PostgREST root of a Supabase project the
 // verified site's own code names, through the same caps.
 
+import { isIP } from "node:net";
 import { assertInScope, assertSupabaseHostInScope, ScopeError, SUPABASE_REF } from "./scope.js";
 
 export const SCANNER_USER_AGENT = "Supahound-hackme/1.0 (+https://hackme.si; authorized scan)";
@@ -43,7 +44,28 @@ export type FetchLike = (
 export interface ScopedFetchOptions {
   fetchImpl?: FetchLike;
   limits?: Partial<ScanLimits>;
+  // Resolves a host to its addresses. Required to run outside Cloudflare Workers, whose own fetch
+  // never reaches a private network: every address must then be public.
+  resolveHost?: (host: string) => Promise<string[]>;
 }
+
+// Whether an address is on the public internet: not private, loopback, link-local, shared, multicast
+// or reserved. IPv6 is accepted only from the global unicast range, without embedded IPv4 forms.
+export function isPublicAddress(address: string): boolean {
+  if (isIP(address) === 4) {
+    const [a, b, c] = address.split(".").map(Number) as [number, number, number, number];
+    return !(a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254)
+      || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 192 && b === 0 && (c === 0 || c === 2))
+      || (a === 198 && (b === 18 || b === 19)) || (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113));
+  }
+  if (isIP(address) !== 6) return false;
+  const [first = "", second = ""] = address.toLowerCase().split(":");
+  if (!/^[23][0-9a-f]{3}$/.test(first)) return false;
+  const next = parseInt(second || "0", 16);
+  return first !== "2002" && !(first === "2001" && (next < 0x200 || next === 0xdb8));
+}
+
+const onWorkers = () => (globalThis.navigator as { userAgent?: string } | undefined)?.userAgent === "Cloudflare-Workers";
 
 export interface FetchedDocument {
   kind: "ok";
@@ -60,7 +82,7 @@ export interface FetchedDocument {
 export interface RefusedFetch {
   kind: "refused";
   url: string;
-  reason: "out-of-scope" | "bad-url" | "too-many-redirects";
+  reason: "out-of-scope" | "bad-url" | "too-many-redirects" | "private-address";
 }
 
 export interface FailedFetch {
@@ -148,6 +170,8 @@ async function guardedGet(
   const limits = resolveLimits(opts.limits);
   const fetchImpl = opts.fetchImpl ?? (globalThis.fetch as unknown as FetchLike);
 
+  if (!opts.fetchImpl && !opts.resolveHost && !onWorkers()) throw new Error("Outside Workers the scanner needs resolveHost");
+
   const first = guard(rawUrl);
   if (first === null) return { kind: "refused", url: reportUrl(rawUrl), reason: "bad-url" };
   if (first === "out-of-scope") return { kind: "refused", url: reportUrl(rawUrl), reason: "out-of-scope" };
@@ -157,6 +181,12 @@ async function guardedGet(
   for (let hop = 0; ; hop++) {
     let res: FetchLikeResponse;
     try {
+      if (opts.resolveHost) {
+        const addresses = await opts.resolveHost(current.hostname);
+        if (addresses.length === 0 || !addresses.every(isPublicAddress)) {
+          return { kind: "refused", url: reportUrl(current.toString()), reason: "private-address" };
+        }
+      }
       res = await fetchImpl(current.toString(), {
         method: "GET",
         redirect: "manual",

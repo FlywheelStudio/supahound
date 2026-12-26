@@ -9,6 +9,10 @@ export function isSafeMethod(method: string): boolean {
   return method === "GET" || method === "HEAD" || method === "OPTIONS";
 }
 
+export function isStaticAsset(path: string): boolean {
+  return path.startsWith("/_next/static/") || path === "/_next/image" || path === "/favicon.ico";
+}
+
 export function isSameOrigin(request: Request, appUrl: string): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return false;
@@ -19,10 +23,38 @@ export function isSameOrigin(request: Request, appUrl: string): boolean {
   }
 }
 
-// Post-login redirects stay inside the app: a relative path, never `//host` or a URL.
+// Post-login redirects stay inside the app: a plain path. Control characters, spaces and backslashes
+// are refused, because a browser drops or rewrites some of them when it reads the URL; then the URL
+// parser, which reads it as the browser does, must agree that the path stays on this origin.
 export function safeNext(next: string | null | undefined, fallback = "/app"): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return fallback;
-  return next;
+  // eslint-disable-next-line no-control-regex
+  if (!next || !next.startsWith("/") || next.startsWith("//") || /[\u0000-\u0020\u007f\\]/.test(next)) return fallback;
+  const base = "https://app.invalid";
+  try {
+    return new URL(next, base).origin === base ? next : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+// Every cookie the app sets: not readable by scripts, https only when the app is, and not sent on
+// cross-site subrequests or posts. Lax, not Strict: sign-in links and OAuth callbacks arrive from
+// other sites.
+export function cookieOptions(appUrl: string) {
+  return { httpOnly: true, secure: appUrl.startsWith("https://"), sameSite: "lax" as const, path: "/" };
+}
+
+// Set when this browser asks for a sign-in link. The confirm page says so when it is missing.
+export const SIGN_IN_COOKIE = "supahound_sign_in";
+// A random value kept by the browser that starts "Connect Supabase"; its hash is stored with the
+// flow's state, and the callback must present it.
+export const CONNECT_COOKIE = "supahound_connect";
+export const isConnectNonce = (v: string | undefined): v is string => v !== undefined && /^[A-Za-z0-9_-]{43}$/.test(v);
+
+// An error or notice code from the query string → its text. Own keys only, so `constructor` and the
+// like find nothing.
+export function messageFor<T>(messages: Record<string, T>, code: string | undefined): T | undefined {
+  return code !== undefined && Object.hasOwn(messages, code) ? messages[code] : undefined;
 }
 
 // Where to go after a magic-link sign-in. The login form stores it here (httpOnly, 1 hour) and

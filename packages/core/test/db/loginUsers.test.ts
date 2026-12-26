@@ -107,6 +107,27 @@ describe.skipIf(pgInfo === null)("login-users.sql", () => {
     await admin.query("ALTER ROLE supahound_app_login NOBYPASSRLS");
   });
 
+  it("refuses to reuse an existing user that has REPLICATION or another role", async () => {
+    await admin.query("ALTER ROLE supahound_app_login REPLICATION");
+    expect(run(GOOD, GOOD).stderr).toContain("REPLICATION");
+    await admin.query("ALTER ROLE supahound_app_login NOREPLICATION");
+    await admin.query("GRANT pg_read_all_data TO supahound_app_login");
+    const r = run(GOOD, GOOD);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain("member of other roles");
+    await admin.query("REVOKE pg_read_all_data FROM supahound_app_login");
+  });
+
+  it("takes the passwords from the environment, and refuses to run without them", () => {
+    const env = { ...process.env, SUPAHOUND_APP_PASSWORD: GOOD, SUPAHOUND_SCHEDULER_PASSWORD: GOOD };
+    const args = ["-X", "-q", "-h", pgInfo!.host, "-p", String(pgInfo!.port), "-U", "postgres", "-d", name, "-f", SQL_FILE];
+    const ok = spawnSync(join(pgBin()!, "psql"), args, { encoding: "utf8", env });
+    expect(ok.status, ok.stderr).toBe(0);
+    const without: NodeJS.ProcessEnv = { ...env };
+    delete without.SUPAHOUND_APP_PASSWORD;
+    expect(spawnSync(join(pgBin()!, "psql"), args, { encoding: "utf8", env: without }).status).not.toBe(0);
+  });
+
   // Postgres 16+ keeps one membership row per grantor, so count distinct (user, role) pairs.
   it("runs again without error and each user stays in exactly its one role", async () => {
     expect(run(GOOD, GOOD).status).toBe(0);

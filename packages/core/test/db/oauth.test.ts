@@ -8,6 +8,7 @@ import { verifiedUserId, type ConnectionId, type TenantId } from "../../src/tena
 import { pgInfo, useDb } from "./harness.js";
 
 const NOW = new Date("2026-10-27T12:00:00Z");
+const BROWSER = sha256Hex("this browser");
 
 describe.skipIf(pgInfo === null)("Supabase OAuth connect", () => {
   const db = useDb();
@@ -24,18 +25,35 @@ describe.skipIf(pgInfo === null)("Supabase OAuth connect", () => {
   async function startFlow(user = owner, tenant = victim, expiresAt = new Date(NOW.getTime() + 600_000)) {
     const state = newState(tenant);
     await withTenantForUser(db.app, user, tenant, (tx) =>
-      repo.createOAuthState(tx, { userId: user, stateHash: sha256Hex(state), codeVerifier: "v".repeat(64), expiresAt }),
+      repo.createOAuthState(tx, { userId: user, stateHash: sha256Hex(state), browserHash: BROWSER, codeVerifier: "v".repeat(64), expiresAt, now: NOW }),
     );
     return state;
   }
 
-  const consume = (user: typeof owner, tenant: TenantId, state: string) =>
-    withTenantForUser(db.app, user, tenant, (tx) => repo.consumeOAuthState(tx, user, sha256Hex(state), NOW));
+  const consume = (user: typeof owner, tenant: TenantId, state: string, browser = BROWSER) =>
+    withTenantForUser(db.app, user, tenant, (tx) => repo.consumeOAuthState(tx, user, sha256Hex(state), browser, NOW));
 
   it("consumes a state exactly once", async () => {
     const state = await startFlow();
     expect(await consume(owner, victim, state)).toBe("v".repeat(64));
     expect(await consume(owner, victim, state)).toBeNull();
+  });
+
+  it("only the browser that started the flow finishes it", async () => {
+    const state = await startFlow();
+    expect(await consume(owner, victim, state, sha256Hex("another browser"))).toBeNull();
+    expect(await consume(owner, victim, state)).toBe("v".repeat(64));
+  });
+
+  it("keeps no row after use, and a new flow clears the expired ones", async () => {
+    const rows = async () => (await db.admin.query("SELECT count(*)::int AS n FROM supahound.oauth_states WHERE tenant_id = $1", [victim])).rows[0].n;
+    await db.admin.query("DELETE FROM supahound.oauth_states");
+    await startFlow(owner, victim, new Date(NOW.getTime() - 1000));
+    expect(await rows()).toBe(1);
+    const state = await startFlow();
+    expect(await rows()).toBe(1);
+    await consume(owner, victim, state);
+    expect(await rows()).toBe(0);
   });
 
   it("rejects a state started by another user, for another tenant, or expired", async () => {

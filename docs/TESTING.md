@@ -7,11 +7,11 @@ Updated 2026-11-12. CI runs every tier below on each pull request
 
 | Tier | What it proves | Where | Command | Count |
 | --- | --- | --- | --- | --- |
-| Unit | Pure logic: detectors, parser, ownership, engine, explainer, vault, OAuth, notices, web helpers | `packages/core/test/*.test.ts`, `apps/web/test/` | `pnpm -r test` | 820 core (unit + Postgres + detection UAT), 182 web |
-| Postgres | RLS, isolation, repositories, retention, purge and disconnect, the poller end to end | `packages/core/test/db/` | `pnpm -r test` | 289, within the 820 |
+| Unit | Pure logic: detectors, parser, ownership, engine, explainer, vault, OAuth, notices, web helpers | `packages/core/test/*.test.ts`, `apps/web/test/` | `pnpm -r test` | 1,258 core (unit + Postgres + detection UAT), 240 web |
+| Postgres | RLS, isolation, repositories, retention, purge and disconnect, the poller end to end | `packages/core/test/db/` | `pnpm -r test` | 289, within the core count |
 | workerd | Core runs inside the Workers runtime (vault, detectors, AI SDK with ZDR); queue routing | `apps/poller/test/` | `pnpm -r test` | 15 |
 | Log guard | No personal data in logs (decision 047): only `opsLog` calls `console`, field checks, the log inventory lists every event (`packages/core/test/opsLog.test.ts`); the tail Worker writes no headers, query values, IPs, emails or tokens to R2 | `packages/core/test/opsLog.test.ts`, `apps/log-sink/test/` | `pnpm -r test` | 15 core, 18 log-sink |
-| UAT, detection | PRD outcomes over the full poll pipeline | `packages/core/test/uat/` | `pnpm -r test` | 9, within the 820 |
+| UAT, detection | PRD outcomes over the full poll pipeline | `packages/core/test/uat/` | `pnpm -r test` | 9, within the core count |
 | E2E, signed out | The built web Worker: redirects, CSRF, cache and security headers (CSP nonce, hydration with no violation), hook signature | `apps/web/e2e/specs/public.spec.ts` | `pnpm e2e` | 12 |
 | UAT, web journey | Sign-in → workspace → connect → incident → history → invites → posture → data controls → security scan → project billing → removal with a grace period → security log, in a real browser | `apps/web/e2e/specs/*.uat.spec.ts` | `pnpm e2e` | 62 |
 
@@ -102,7 +102,9 @@ token in a string literal had no finding at all (in a `TOKEN=` line only the def
   from a non-author records nothing; an author's sign comment writes the old Lite record shape,
   flips the comment and re-runs the failed PR run; a write conflict retries and keeps the other
   signature; an unlinked commit email fails. Dropping the allowlist, the signature lookup or the
-  re-run each failed it.
+  re-run each failed it. On 2026-12-25 it ran the same way again: a maintainer's PR with commits by
+  the `claude` account passes; a PR opened by an unsigned outsider fails whoever its commits name,
+  and passes after they sign. Dropping the opener check or the `claude` entry each failed it.
 - `scorecard.yml` (OpenSSF Scorecard) is a grade, not a gate: it files code scanning alerts.
 
 ### Self-hosting checks
@@ -165,10 +167,10 @@ Scenario IDs are stable. Add new ones at the end. Use the "UAT scenario" issue t
 | ID | Scenario |
 | --- | --- |
 | UAT-W1 | A new user signs in with a magic link and lands on onboarding; the signed hook returns 200 |
-| UAT-W2 | A sign-in link works once |
+| UAT-W2 | A sign-in link works once; opening it signs nobody in until Continue, and the session cookies are httpOnly and Lax |
 | UAT-W3 | A signed-in user who opens /login goes straight to the app |
 | UAT-W4 | A new user creates a workspace and sees the setup checklist; a second visit creates no second workspace |
-| UAT-W5 | Connect Supabase goes to Supabase consent with PKCE S256 and a hashed, bound, short-lived state |
+| UAT-W5 | Connect Supabase goes to Supabase consent with PKCE S256 and a hashed, bound, short-lived state; the callback needs the browser that started it |
 | UAT-W6 | A callback with a forged state connects nothing |
 | UAT-W7 | Another user gets the same 404 for my workspace as for a missing one |
 | UAT-W8 | The owner sees a critical incident after the poller catches a scrape; no raw IDs or user agents on the page |

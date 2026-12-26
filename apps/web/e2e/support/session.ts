@@ -24,8 +24,15 @@ export async function requestMagicLink(page: Page, email: string): Promise<SentL
 
 export async function signIn(page: Page, email: string): Promise<SentLink> {
   const link = await requestMagicLink(page, email);
-  await page.goto(`/auth/confirm?token_hash=${link.tokenHash}&type=${link.type}`);
+  await openSignInLink(page, link);
   return link;
+}
+
+// Opens the emailed link and presses Continue: the link alone signs nobody in.
+export async function openSignInLink(page: Page, link: { tokenHash: string; type: string }): Promise<void> {
+  await page.goto(`/auth/confirm?token_hash=${link.tokenHash}&type=${link.type}`);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.waitForURL((url) => url.pathname !== "/auth/confirm");
 }
 
 export function uniqueEmail(tag: string): string {
