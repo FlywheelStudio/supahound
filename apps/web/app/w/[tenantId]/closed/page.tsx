@@ -11,6 +11,7 @@ import { Notice } from "../../../../components/Shell";
 import { mode } from "../../../../lib/billing";
 import { canClose, canDisconnect, daysLeft, disconnectedNotice, MESSAGES, settingsPath, ymd } from "../../../../lib/dataControls";
 import { withPool } from "../../../../lib/db";
+import { messageFor } from "../../../../lib/security";
 import { requireUser } from "../../../../lib/supabase";
 import { reopenAction } from "./actions";
 
@@ -53,7 +54,7 @@ export default async function ClosedWorkspace({
   if (data.state === "closing") redirect(settingsPath(tenant));
 
   const query = await searchParams;
-  const error = query.error ? MESSAGES[query.error] : undefined;
+  const error = messageFor(MESSAGES, query.error);
   const done = disconnectedNotice(query.disconnected, query.removed);
   const { closure } = data;
   const left = daysLeft(closure, new Date());

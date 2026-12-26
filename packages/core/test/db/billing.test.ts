@@ -10,7 +10,7 @@ import {
 } from "../../src/db/billing.js";
 import * as repo from "../../src/db/repo.js";
 import { withTenant } from "../../src/db/tenant.js";
-import { createWorkspace, NotAMemberError, withTenantForUser } from "../../src/db/user.js";
+import { createWorkspace, NotAMemberError } from "../../src/db/user.js";
 import type { ProjectId, TenantId, UserId } from "../../src/tenancy/scope.js";
 import { verifiedUserId } from "../../src/tenancy/scope.js";
 import { FakeStripe, GOOD } from "./fakeStripe.js";
@@ -154,9 +154,7 @@ describe.skipIf(pgInfo === null)("billing with a validated card", () => {
 
     it("refuses without the terms, and refuses members", async () => {
       const t = await workspace("Rules");
-      await withTenantForUser(db.app, owner, t, (tx) =>
-        tx.query("INSERT INTO supahound.memberships (tenant_id, user_id, role) VALUES ($1, $2, 'member')", [t, member]),
-      );
+      await db.admin.query("INSERT INTO supahound.memberships (tenant_id, user_id, role) VALUES ($1, $2, 'member')", [t, member]);
       expect(await startCheckout(deps, { user: owner, email: null, tenant: t, acceptedTerms: false })).toBe(`/w/${t}/billing?error=terms`);
       expect(await startCheckout(deps, { user: member, email: null, tenant: t, acceptedTerms: true })).toBe(`/w/${t}/billing?error=role`);
       await expect(startCheckout(deps, { user: stranger, email: null, tenant: t, acceptedTerms: true })).rejects.toBeInstanceOf(NotAMemberError);
@@ -252,6 +250,38 @@ describe.skipIf(pgInfo === null)("billing with a validated card", () => {
       stripe.pay(second, GOOD);
       expect((await completeVerification(deps, second, t)).result).toBe("subscribed");
       expect((await withTenant(db.app, t, getBilling)).trialEnd).toEqual(trialEnd);
+    });
+
+    it("counts a finished session once: opening it again changes nothing", async () => {
+      const t = await paidWorkspace("Used session");
+      await addProjects(t, ["usedsessionaaaaaaaaa"]);
+      await reconcileProjects(deps, t);
+      const [first] = projectSubsOf(t);
+      stripe.set(first!.id, { status: "canceled" });
+      await refreshSubscription(deps, first!.id);
+      const session = [...stripe.sessions.values()].find((x) => x.tenant === t)!.id;
+      const writes = stripe.writes.length;
+      expect((await completeVerification(deps, session, t)).result).toBe("subscribed");
+      expect(stripe.writes).toHaveLength(writes);
+      expect(projectSubsOf(t)).toHaveLength(1);
+      await expect(withPaidTenantForUser(db.app, "stripe", owner, t, async () => undefined)).rejects.toBeInstanceOf(PaymentRequiredError);
+    });
+
+    it("applies the trial rule to the workspace's owners, whoever adds the card", async () => {
+      const repeat = verifiedUserId(randomUUID());
+      const first = await createWorkspace(db.app, repeat, "Owner's first");
+      const s1 = (await startCheckout(deps, { user: repeat, email: null, tenant: first, acceptedTerms: true })).split("/").at(-1)!;
+      stripe.pay(s1, GOOD);
+      await completeVerification(deps, s1, first);
+      const second = await createWorkspace(db.app, repeat, "Owner's second");
+      await db.admin.query("INSERT INTO supahound.memberships (tenant_id, user_id, role) VALUES ($1, $2, 'admin')", [second, member]);
+      const s2 = (await startCheckout(deps, { user: member, email: null, tenant: second, acceptedTerms: true })).split("/").at(-1)!;
+      expect(stripe.sessions.get(s2)!.trialAllowed).toBe(false);
+      // The check runs again when the session finishes, whatever the session says.
+      stripe.sessions.get(s2)!.trialAllowed = true;
+      stripe.pay(s2, GOOD);
+      expect((await completeVerification(deps, s2, null)).result).toBe("subscribed");
+      expect((await withTenant(db.app, second, getBilling)).trialEnd).toBeNull();
     });
 
     it("refuses a trial to a user who owns another workspace that had one, but not to a new owner (decision 037)", async () => {

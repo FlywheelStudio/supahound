@@ -15,8 +15,8 @@
     "consumers": [
       {
         "queue": "supahound-polls",
-        "max_batch_size": 10,
-        "max_batch_timeout": 5,
+        // One poll per invocation, so one project's work never uses another's CPU time or memory.
+        "max_batch_size": 1,
         "max_retries": 3,
         "max_concurrency": 20,
         "dead_letter_queue": "supahound-polls-dlq"

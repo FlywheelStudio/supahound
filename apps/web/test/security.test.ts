@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { currentStep, onboardingSteps } from "../lib/onboarding";
+import { noticeFrom } from "../lib/people";
 import {
   contentSecurityPolicy,
+  cookieOptions,
   escapeHtml,
+  isConnectNonce,
   isSafeMethod,
   isSameOrigin,
+  isStaticAsset,
+  messageFor,
   newNonce,
   safeNext,
   securityHeaders,
@@ -34,7 +39,14 @@ describe("safeNext", () => {
     ["//evil.example", "/app"],
     ["/\\evil.example", "/app"],
     ["javascript:alert(1)", "/app"],
-  ])("maps %s to %s", (input, expected) => {
+    ["/\t/evil.example", "/app"],
+    ["/\n/evil.example", "/app"],
+    ["/\r/evil.example", "/app"],
+    ["/x\\..\\evil", "/app"],
+    [" /w/1", "/app"],
+    ["/w/1?q=a b", "/app"],
+    ["/invite?token=a.b&x=%2F%2Fevil", "/invite?token=a.b&x=%2F%2Fevil"],
+  ])("maps %j to %s", (input, expected) => {
     expect(safeNext(input)).toBe(expected);
   });
 });
@@ -90,6 +102,30 @@ describe("security headers", () => {
     expect(headers.get("X-Frame-Options")).toBe("DENY");
     expect(headers.get("Cache-Control")).toBe("private, no-store");
     expect(headers.get("Content-Security-Policy")).toContain("'nonce-n0nce'");
+  });
+});
+
+describe("cookies, codes and paths", () => {
+  it("sets cookies httpOnly, Lax, and Secure when the app is https", () => {
+    expect(cookieOptions(APP)).toEqual({ httpOnly: true, secure: true, sameSite: "lax", path: "/" });
+    expect(cookieOptions("http://localhost:3000").secure).toBe(false);
+  });
+
+  it("finds a message only by its own code", () => {
+    const messages: Record<string, string> = { role: "No." };
+    expect(messageFor(messages, "role")).toBe("No.");
+    for (const code of ["constructor", "toString", "__proto__", "nope", undefined]) expect(messageFor(messages, code)).toBeUndefined();
+    expect(noticeFrom({ error: "constructor" })).toBeNull();
+  });
+
+  it("accepts only its own connect value", () => {
+    expect(isConnectNonce("a".repeat(43))).toBe(true);
+    for (const v of [undefined, "", "a".repeat(42), `${"a".repeat(42)}=`]) expect(isConnectNonce(v)).toBe(false);
+  });
+
+  it("treats only build files as static", () => {
+    expect(["/_next/static/a.js", "/_next/image", "/favicon.ico"].every(isStaticAsset)).toBe(true);
+    expect(["/", "/_next/staticx", "/favicon.icon", "/w/1/_next/static/"].some(isStaticAsset)).toBe(false);
   });
 });
 

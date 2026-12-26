@@ -14,7 +14,7 @@ import { templateExplanation } from "../explainer/template.js";
 import { applyFindings } from "../incidents/engine.js";
 import type { Incident } from "../incidents/incident.js";
 import { LogsApiError, MAX_WINDOW_MS, type LogsQuery } from "../logs/client.js";
-import { normalizeRow } from "../logs/event.js";
+import { effectiveRole, normalizeRow } from "../logs/event.js";
 import { authCoverageSql, edgeRollupSql, pollCountSql, ROLLUP_LIMIT } from "../logs/sql.js";
 import { parsePolicyRows, SqlQueryError, type ReadOnlyQuery } from "../ownership/client.js";
 import { ownershipFromPolicies, POLICIES_SQL, type OwnershipMap } from "../ownership/ownership.js";
@@ -25,7 +25,7 @@ import { CatalogError, catalogFindings, parseCatalogRows } from "../posture/cata
 import { raiseForPosture, withoutPublicTables } from "../posture/findings.js";
 import { expectedNetworkSet, publicTableSet } from "../db/detectionSettings.js";
 import type { SourceStatus } from "../posture/types.js";
-import { scan } from "../scan.js";
+import { scanAll } from "../scan.js";
 import type { EnvVars } from "../config/fields.js";
 import type { ProjectScope } from "../tenancy/scope.js";
 import { markRevoked, sendDisconnectEmails } from "../datacontrols/flow.js";
@@ -109,6 +109,11 @@ const floorToMinute = (ms: number) => Math.floor(ms / 60_000) * 60_000;
 // queries a minute and a project polls once a minute.
 export const MAX_ROLLUP_QUERIES = 4;
 
+// Attempts at one minute that crash, before the poll sets that minute aside and goes on.
+export const MAX_WINDOW_ATTEMPTS = 3;
+// New or worse incidents one poll sends to the model, worst first. The rest get template text.
+export const MAX_EXPLANATIONS_PER_POLL = 10;
+
 // Windows are contiguous and minute-aligned: each starts where the last assessed one ended
 // (Supabase rounds bounds to the minute, so aligned bounds stay exact). After a failure the next
 // good poll covers the failed span. A gap over 24 hours is cut to the newest 24 and flagged.
@@ -183,18 +188,22 @@ async function refreshOwnership(
 }
 
 // Reads the rollup for a window. A full answer (more than ROLLUP_LIMIT templates) has dropped its
-// quietest templates, so the window is halved, keeping its start, and read again: the run assesses
-// that shorter window and the next poll continues from its end. "rollup_saturated" when no window
-// fits within MAX_ROLLUP_QUERIES, or a one-minute window is full: the run is then unable to assess.
+// quietest templates, so a shorter window with the same start is read: the run assesses that window
+// and the next poll continues from its end. Each step at least halves, and is large enough that the
+// last of MAX_ROLLUP_QUERIES reads one minute. A minute that is still full is `partial`: its busiest
+// templates are assessed, the run says so, and the next poll goes on.
+// Anon rows sort last (logs/sql.ts), so a full answer that ends in one holds every signed-in and
+// service-role template: only the anon detectors have a gap, and the window is not shortened.
 async function queryRollup(
   deps: PollDeps,
   projectRef: string,
   sql: string,
   window: { start: Date; end: Date },
   token: string,
-): Promise<{ rows: Record<string, unknown>[]; end: Date } | { errorCode: string }> {
+): Promise<{ rows: Record<string, unknown>[]; end: Date; gap: "none" | "anon" | "partial" } | { errorCode: string }> {
   const start = window.start.getTime();
   let end = window.end.getTime();
+  const shrink = Math.max(2, ((end - start) / 60_000) ** (1 / (MAX_ROLLUP_QUERIES - 1)));
   for (let queries = 1; ; queries++) {
     let rows: Record<string, unknown>[];
     try {
@@ -202,10 +211,11 @@ async function queryRollup(
     } catch (err) {
       return { errorCode: errorCode(err) };
     }
-    if (rows.length <= ROLLUP_LIMIT) return { rows, end: new Date(end) };
-    const half = floorToMinute((end - start) / 2);
-    if (half === 0 || queries >= MAX_ROLLUP_QUERIES) return { errorCode: "rollup_saturated" };
-    end = start + half;
+    if (rows.length <= ROLLUP_LIMIT) return { rows, end: new Date(end), gap: "none" };
+    if (effectiveRole(normalizeRow(rows.at(-1)!)) === "anon") return { rows: rows.slice(0, ROLLUP_LIMIT), end: new Date(end), gap: "anon" };
+    const span = end - start;
+    if (span <= 60_000 || queries >= MAX_ROLLUP_QUERIES) return { rows: rows.slice(0, ROLLUP_LIMIT), end: new Date(end), gap: "partial" };
+    end = start + (queries === MAX_ROLLUP_QUERIES - 1 ? 60_000 : Math.max(60_000, floorToMinute(span / shrink)));
   }
 }
 
@@ -291,7 +301,24 @@ async function refreshPosture(
   }
 }
 
+// Polls one project. A poll that throws after its run started records the run as unable to assess,
+// so the next poll can shorten or set aside the window. If even that fails, the error goes to the
+// queue, which retries.
 export async function pollProject(scope: ProjectScope, deps: PollDeps): Promise<PollOutcome> {
+  const started: { runId: string | null } = { runId: null };
+  try {
+    return await runPoll(scope, deps, started);
+  } catch (err) {
+    const { runId } = started;
+    if (runId === null) throw err;
+    const recorded = await withTenant(deps.app, scope.tenantId, (tx) => repo.crashPollRun(tx, runId)).catch(() => false);
+    if (!recorded) throw err;
+    opsLog("poll_crashed", { project_id: scope.projectId });
+    return { status: "unable_to_assess", errorCode: "poll_crashed" };
+  }
+}
+
+async function runPoll(scope: ProjectScope, deps: PollDeps, started: { runId: string | null }): Promise<PollOutcome> {
   const now = deps.now?.() ?? new Date();
   const countSql = deps.countRequests ? pollCountSql(deps.env) : null;
 
@@ -303,10 +330,24 @@ export async function pollProject(scope: ProjectScope, deps: PollDeps): Promise<
     // Decision 042: a removed project's active period has ended; it waits for the data job.
     if (project.activeUntil && project.activeUntil <= now) return { skip: "removed" as const };
     await repo.failStaleRuns(tx, scope.projectId, now, STALE_RUN_SECONDS);
-    const window = nextWindow(await repo.lastAssessedUntil(tx, scope.projectId), now);
+    let window = nextWindow(await repo.lastAssessedUntil(tx, scope.projectId), now);
     if (!window) return { skip: "nothing_new" as const };
     if (!(await repo.claimProject(tx, scope.projectId, now, deps.intervalSeconds ?? 60))) {
       return { skip: "claimed_elsewhere" as const };
+    }
+    // A window that crashed before is tried again shorter; a minute that keeps crashing is set aside.
+    const failed = await repo.failedAttempts(tx, scope.projectId, window.start);
+    if (failed.shortestMs !== null) {
+      if (failed.shortestMs <= 60_000 && failed.count >= MAX_WINDOW_ATTEMPTS) {
+        const end = new Date(window.start.getTime() + 60_000);
+        await repo.skipWindow(tx, scope.projectId, { start: window.start, end });
+        opsLog("poll_window_skipped", { project_id: scope.projectId });
+        if (end >= window.end) return { skip: "nothing_new" as const };
+        window = { ...window, start: end };
+      } else {
+        const span = Math.max(60_000, floorToMinute(failed.shortestMs / 2));
+        window = { ...window, end: new Date(Math.min(window.end.getTime(), window.start.getTime() + span)) };
+      }
     }
     const runId = await repo.startPollRun(tx, scope.projectId, window);
     // Anon reads are fetched only for the tables the stored posture shows readable by anon (#132),
@@ -348,6 +389,7 @@ export async function pollProject(scope: ProjectScope, deps: PollDeps): Promise<
   });
   if ("skip" in loaded) return { status: "skipped", reason: loaded.skip! };
   const { project, runId, window, sql } = loaded;
+  started.runId = runId;
 
   // Token: opened (and refreshed if near expiry) in its own short, row-locked transaction.
   let token: string;
@@ -378,17 +420,17 @@ export async function pollProject(scope: ProjectScope, deps: PollDeps): Promise<
   const exposed = (await refreshPosture(scope, project, token, deps, now)) ?? loaded.exposed;
 
   // 2. Query Supabase outside any transaction. A failure is "unable to assess", never all-clear.
-  // A saturated rollup (issue #129) would read as fewer findings, so it is unable to assess too. Its
-  // run records the cap plus one templates: the query cannot see how far past the cap it went.
+  // A minute with more templates than a poll can read (issue #129) is saved as unable to assess too,
+  // with the findings of what was read. Its run records the cap plus one templates: the query cannot
+  // see how far past the cap it went.
   const rollup = await queryRollup(deps, project.supabaseRef, sql, window, token);
   if ("errorCode" in rollup) {
     const code = rollup.errorCode;
-    const saturated = code === "rollup_saturated" ? { templates: ROLLUP_LIMIT + 1 } : {};
-    if (saturated.templates) opsLog("rollup_saturated", { project_id: scope.projectId, ...saturated });
-    await withTenant(deps.app, scope.tenantId, (tx) => repo.finishPollRun(tx, runId, { status: "unable_to_assess", errorCode: code, ...saturated }));
+    await withTenant(deps.app, scope.tenantId, (tx) => repo.finishPollRun(tx, runId, { status: "unable_to_assess", errorCode: code }));
     return { status: "unable_to_assess", errorCode: code };
   }
   const rows = rollup.rows;
+  if (rollup.gap !== "none") opsLog("rollup_saturated", { project_id: scope.projectId, templates: ROLLUP_LIMIT + 1 });
   // The counts feed the log gap and the GraphQL posture gate only: a failure leaves them unknown and
   // never fails the poll. They cover the span the rollup assessed, which a saturated window
   // shortens (#129).
@@ -403,6 +445,7 @@ export async function pollProject(scope: ProjectScope, deps: PollDeps): Promise<
   const events = rows.map(normalizeRow);
   // Never-loaded ownership is "unable to assess" for detector 2, not an empty (clean) map.
   const unassessedDetectors: Finding["detector"][] = owners.loaded ? [] : ["cross_tenant"];
+  if (rollup.gap === "anon") unassessedDetectors.push("exposed_read", "rpc_exposure", "storage_listing");
   // Every rollup row has an auth field filled, so only an empty rollup can hide empty fields (issue
   // #130). Then REST traffic with no subject or role means neither detector could see anything;
   // REST traffic whose only auth signal is a key kind leaves detector 2 blind but not detector 4.
@@ -431,7 +474,7 @@ export async function pollProject(scope: ProjectScope, deps: PollDeps): Promise<
     for (const d of blind) if (!unassessedDetectors.includes(d)) unassessedDetectors.push(d);
   }
   // A detection on a table that posture shows exposed is raised one step (decision 038).
-  const findings = raiseForPosture(scan(events, {
+  const scanned = scanAll(events, {
     scope, networks, ownership: owners.loaded ? owners.ownership : {}, expectedAsns: new Set(project.expectedAsns),
     expectedNetworks: loaded.expectedNetworks,
     anonReadable: loaded.anonReadable,
@@ -439,7 +482,9 @@ export async function pollProject(scope: ProjectScope, deps: PollDeps): Promise<
     authenticatedDefiners: loaded.authenticatedDefiners,
     listableBuckets: loaded.listableBuckets,
     rpcBurstHits: project.rpcBurstHits,
-  }), exposed);
+  });
+  for (const d of scanned.unassessed) if (!unassessedDetectors.includes(d)) unassessedDetectors.push(d);
+  const findings = raiseForPosture(scanned.findings, exposed);
   const openIncidents: Incident[] = loaded.open.map((i) => ({
     ...i, scope, status: "open", detectors: i.detectors as Incident["detectors"],
   }));
@@ -452,12 +497,20 @@ export async function pollProject(scope: ProjectScope, deps: PollDeps): Promise<
   // alert that keeps failing to send reuses its stored explanation; it never calls the model again.
   const before = new Map(loaded.open.map((o) => [o.id, o]));
   const explained = new Map<number, ExplainResult>();
-  for (const [i, u] of updates.entries()) {
+  const knownTables = new Set([...Object.keys(owners.ownership), ...exposed.keys()]);
+  let modelCalls = 0;
+  const worstFirst = [...updates.entries()].sort(([, a], [, b]) => severityRank[b.incident.severity] - severityRank[a.incident.severity]);
+  for (const [i, u] of worstFirst) {
     const prev = u.incident.id ? before.get(u.incident.id) : undefined;
     const changed = !prev || prev.severity !== u.incident.severity;
     const willEmail = changed && !dashboardOnly(u.incident) && alertDue(u.incident.severity, prev?.alertedSeverity ?? null, project.emailAlerts);
     if (!u.notify && !willEmail) continue;
-    const features = buildFeatures(u.incident, u.findings);
+    const features = buildFeatures(u.incident, u.findings, knownTables);
+    if (modelCalls >= MAX_EXPLANATIONS_PER_POLL) {
+      explained.set(i, { explanation: templateExplanation(features), source: "template", model: null, zdrConfirmed: null, attempts: [] });
+      continue;
+    }
+    modelCalls++;
     try {
       explained.set(i, await deps.explain(features));
     } catch {
@@ -468,6 +521,7 @@ export async function pollProject(scope: ProjectScope, deps: PollDeps): Promise<
     }
   }
 
+  const partial = rollup.gap === "partial";
   // 5. Save everything for this poll in one short transaction.
   await withTenant(deps.app, scope.tenantId, async (tx) => {
     for (const r of resolved) await repo.upsertIncident(tx, scope.projectId, { ...r, id: r.id });
@@ -495,7 +549,8 @@ export async function pollProject(scope: ProjectScope, deps: PollDeps): Promise<
     await repo.saveNetworks(tx, scope.projectId, networks.known(scope));
     await repo.saveNetworkNames(tx, scope.projectId, networks.knownNames(scope));
     await repo.finishPollRun(tx, runId, {
-      status: "ok", templates: events.length, findings: findings.length, unassessedDetectors,
+      ...(partial ? { status: "unable_to_assess", errorCode: "rollup_partial", templates: ROLLUP_LIMIT + 1 } : { status: "ok", templates: events.length }),
+      findings: findings.length, unassessedDetectors,
       edgeRequests: counts?.requests ?? null, graphqlCalls: counts?.graphql ?? null, windowEnd: rollup.end,
     });
   });
@@ -503,6 +558,7 @@ export async function pollProject(scope: ProjectScope, deps: PollDeps): Promise<
   // 6. Email pending alerts, after the save, so an email never describes unsaved state.
   const emailed = await sendPendingAlerts(scope, deps);
 
+  if (partial) return { status: "unable_to_assess", errorCode: "rollup_partial" };
   return { status: "ok", findings: findings.length, notified: explained.size, emailed };
 }
 
