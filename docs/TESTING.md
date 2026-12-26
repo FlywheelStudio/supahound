@@ -218,7 +218,7 @@ Scenario IDs are stable. Add new ones at the end. Use the "UAT scenario" issue t
 | UAT-W54 | An Enterprise workspace sees a 200-day-old incident (list and detail) and security event, not a 370-day-old one; the plan page says "1-year history"; clearing the flag hides them on the next request without deleting them (`incidents.uat.spec.ts`, decision 048) |
 | UAT-W55 | An owner marks a service-role incident's network as expected from the incident page and lands on Notifications with the mark listed and audited; the incident stops offering it; a viewer sees the network but no button, and a replayed owner form is refused; Remove clears the mark (`expectedNetworks.uat.spec.ts`, decision 050) |
 | UAT-W56 | A project goes from Starting to Monitoring; a lost posture scan makes it Partly monitoring; 20 minutes without a checked window makes it Not monitoring with the cause, even while a poll runs; revoked access links to Supabase connections (`status.uat.spec.ts`, #212) |
-| UAT-W57 | The dashboard lists open incidents, last 24 hours, posture and last 30 days in that order; the chart marks the hours nobody checked and has a table (`dashboard.uat.spec.ts`, #219) |
+| UAT-W57 | The dashboard lists open incidents, last 24 hours, posture and last 30 days in that order; the chart marks the hours nobody checked and has a table; the 30-day numbers say how much was not checked (#242) (`dashboard.uat.spec.ts`, #219) |
 | UAT-W58 | On a 360 px phone nothing runs off the screen, the status is on the first screen, and the navigation opens from a menu by touch and keyboard and closes after a choice (`dashboard.uat.spec.ts`, #219) |
 | UAT-W59 | The overview says how many projects are not monitored and lists those first, then projects that need attention, then the open incidents (`dashboard.uat.spec.ts`, #231) |
 
@@ -522,5 +522,9 @@ Stripe is the fake in `apps/web/e2e/support/fakeStripe.ts`, reached through the 
 | Unmonitored projects lead the overview (#231) | `groupOf` skips the monitoring check | 2 web unit tests fail |
 | The summary line leads with the worst (#231) | `monitoredSummary` ignores unmonitored projects | 1 web unit test fail |
 | Exposures stays current on both views (#236) | `projectNav` ignores `findings` | 1 web unit test fails |
+| Failed polls add no monitored time (#242) | `checkedSeconds` counts every status | 1 Postgres test fails |
+| Time monitored keeps to its project and span (#242) | The project filter, or `greatest(window_start, …)`, dropped | 1 Postgres test fails each |
+| Alerts emailed counts incident alerts that went out (#242) | The `incident_id`, outcome, project or date filter dropped | 1 Postgres test fails each |
+| 100% means no gap (#242) | `monitoredText` rounds to the nearest | 1 web unit test fails |
 
 Older mutation checks (RLS, vault, OAuth, ZDR guard, windows) are listed in each WIP doc's build log.

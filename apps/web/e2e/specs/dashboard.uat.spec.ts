@@ -23,6 +23,9 @@ test.describe("UAT: project dashboard", () => {
     await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText(["Open incidents (1)", "Last 24 hours", "Posture", "Last 30 days"]);
     await expect(page.getByRole("region", { name: "Open incidents (1)" })).toContainText("Cross-tenant data access");
     await expect(page.getByRole("region", { name: "Last 30 days" })).toContainText("Incidents opened1");
+    // Little more than an hour of three days was checked, and the seeded poll sends no email.
+    await expect(page.getByRole("region", { name: "Last 30 days" })).toContainText(/Time monitored1\.\d%7\d(\.\d)? hours of logs not checked/);
+    await expect(page.getByRole("region", { name: "Last 30 days" })).toContainText("Alerts emailed0");
 
     const chart = page.getByRole("region", { name: "Last 24 hours" });
     await expect(chart).toContainText("1,234 requests seen.");

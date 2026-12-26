@@ -1,6 +1,6 @@
 import type { ActivityHour } from "@supahound/core/db/activity";
 import { describe, expect, it } from "vitest";
-import { activityView, agoText, durationText } from "../lib/activity";
+import { activityView, agoText, durationText, monitoredSince, monitoredText } from "../lib/activity";
 
 const NOW = new Date("2026-12-01T12:30:00Z");
 const OLD = new Date("2026-11-01T00:00:00Z");
@@ -45,4 +45,28 @@ describe("times", () => {
   it.each([["12:29", "1 min ago"], ["09:00", "3 h ago"]])("%s is %s", (t, text) => expect(agoText(at(t), NOW)).toBe(text));
   it("never puts activity in the future", () => expect(agoText(new Date(NOW.getTime() + 5000), NOW)).toBe("just now"));
   it("counts days", () => expect(agoText(new Date("2026-11-29T12:00:00Z"), NOW)).toBe("2 days ago"));
+});
+
+describe("time monitored", () => {
+  const now = new Date("2026-12-31T12:00:00Z");
+  const DAY = 86_400;
+  const ago = (days: number) => new Date(now.getTime() - days * DAY * 1000);
+  // The newest 15 minutes are normally still on their way.
+  const due = 30 * DAY - 900;
+
+  it("starts 30 days ago, or when the project was added", () => {
+    expect(monitoredSince(ago(90), 30, now)).toEqual(ago(30));
+    expect(monitoredSince(ago(3), 30, now)).toEqual(ago(3));
+  });
+
+  it("says 100% only when nothing is missing", () => {
+    expect(monitoredText(30 * DAY - 120, ago(30), now)).toEqual({ value: "100%", detail: "No gaps in the logs checked" });
+    expect(monitoredText(due - 120, ago(30), now)).toEqual({ value: "99.9%", detail: "2 minutes of logs not checked" });
+    expect(monitoredText(due - 3 * DAY, ago(30), now)).toEqual({ value: "89.9%", detail: "72 hours of logs not checked" });
+    expect(monitoredText(0, ago(30), now).value).toBe("0%");
+  });
+
+  it("gives a new project time to start", () => {
+    expect(monitoredText(0, new Date(now.getTime() - 5 * 60_000), now).value).toBe("Starting");
+  });
 });

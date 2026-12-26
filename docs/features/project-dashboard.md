@@ -1,6 +1,7 @@
 # Project dashboard
 
-Issue #219, on top of the monitoring status (#212). Built 2026-12-25. No migration.
+Issue #219, on top of the monitoring status (#212). Built 2026-12-25. Time monitored and alerts
+emailed came with #242 (migration `20261227010000_alert_email_index.sql`, an index).
 
 ## What it shows, in order
 
@@ -11,7 +12,7 @@ Issue #219, on top of the monitoring status (#212). Built 2026-12-25. No migrati
    for specific patterns only.
 3. **Last 24 hours**: edge-log requests per clock hour (UTC).
 4. **Posture**.
-5. **Last 30 days**: requests seen and incidents opened.
+5. **Last 30 days**: time monitored, requests seen, incidents opened and alerts emailed.
 
 Plan and price are on Settings → Plan & billing. On phones the navigation opens from a Menu button.
 
@@ -25,11 +26,22 @@ Plan and price are on Settings → Plan & billing. On phones the navigation open
 - A run whose requests were not counted reads "requests not counted", not zero.
 - It is HTML and CSS, with no script and no chart library. "Show as a table" holds the same numbers.
 
+## The 30-day numbers (#242)
+
+- **Time monitored** is the share of the last 30 days, or since the project was added, whose logs were
+  checked. It rounds down, so 100% means no gap. Time while Supabase was disconnected counts as not
+  checked. The newest 15 minutes are left out, as in the chart.
+- **Alerts emailed** counts incident alerts that reached at least one person. An alert that got worse
+  and emailed again counts twice. Suppressed repeats, failed sends and the emails about monitoring
+  itself (decision 054) do not count.
+- Both are read from `poll_runs` and `audit_log` on each visit, with no summary table: a month of
+  one-minute polls (43,000 rows) and 86,000 audit rows took about 40 ms together on a local Postgres 16.
+
 ## How it works
 
 | Piece | File |
 | --- | --- |
-| Hourly sums and 30-day incident numbers | `packages/core/src/db/activity.ts` |
+| Hourly sums and 30-day numbers | `packages/core/src/db/activity.ts` |
 | Bar states and words (pure) | `apps/web/lib/activity.ts` |
 | Chart | `apps/web/components/ActivityChart.tsx` |
 | Phone menu (a checkbox, so it works without script) | `apps/web/components/Shell.tsx` |

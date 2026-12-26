@@ -1,4 +1,4 @@
-import { hourlyActivity, incidentStats } from "@supahound/core/db/activity";
+import { alertsEmailed, checkedSeconds, hourlyActivity, incidentStats } from "@supahound/core/db/activity";
 import { getPostureScan, listPostureFindings } from "@supahound/core/db/posture";
 import { dashboardOnly, detectorLabel } from "@supahound/core/alerts/email";
 import { alertRecipients, INCIDENT_HISTORY_DAYS, listOpenIncidents, pendingAlerts } from "@supahound/core/db/repo";
@@ -9,7 +9,7 @@ import Link from "../../../../../components/NavLink";
 import { ActivityChart } from "../../../../../components/ActivityChart";
 import { MonitoringPanel } from "../../../../../components/MonitoringStatus";
 import { Notice, SeverityBadge, Shell } from "../../../../../components/Shell";
-import { activityView, agoText } from "../../../../../lib/activity";
+import { activityView, agoText, monitoredSince, monitoredText } from "../../../../../lib/activity";
 import { mode } from "../../../../../lib/billing";
 import { crossTenantNote } from "../../../../../lib/coverage";
 import { incidentPath, projectPath, utc } from "../../../../../lib/nav";
@@ -47,6 +47,8 @@ export default async function ProjectDashboard({
     publicTables: await publicTableSet(tx, p.id),
     hours: await hourlyActivity(tx, p.id, now),
     stats: await incidentStats(tx, p.id, INCIDENT_HISTORY_DAYS, now),
+    checked: await checkedSeconds(tx, p.id, monitoredSince(p.monitoring.createdAt, INCIDENT_HISTORY_DAYS, now), now),
+    emailed: await alertsEmailed(tx, p.id, INCIDENT_HISTORY_DAYS, now),
     recipients: (await alertRecipients(tx, p.id)).length,
     waiting: (await pendingAlerts(tx, p.id)).filter((a) => a.alertedSeverity === null && !dashboardOnly(a)),
   }));
@@ -60,6 +62,7 @@ export default async function ProjectDashboard({
   // The status panel already lists a check that cannot run; only "nothing to check" is left to say.
   const note = p.crossTenant === "no_owned_tables" ? crossTenantNote(p.crossTenant) : null;
   const status = projectStatus(p, now, billingOn);
+  const monitored = monitoredText(d.extra.checked, monitoredSince(p.monitoring.createdAt, INCIDENT_HISTORY_DAYS, now), now);
 
   return (
     <Shell tenant={tenant} role={d.role} projects={d.projects} tiers={d.tiers} billingOn={billingOn} active={{ kind: "project", project: p, page: "dashboard" }}>
@@ -158,13 +161,15 @@ export default async function ProjectDashboard({
 
       <section aria-labelledby="month-heading">
         <h2 id="month-heading" className="mb-3 font-semibold">Last 30 days</h2>
-        <dl className="grid gap-px overflow-hidden rounded-md border border-slate-200 bg-slate-200 sm:grid-cols-2">
+        <dl className="grid gap-px overflow-hidden rounded-md border border-slate-200 bg-slate-200 sm:grid-cols-2 lg:grid-cols-4">
+          <Stat label="Time monitored" value={monitored.value} detail={monitored.detail} />
           <Stat
             label="Requests seen"
             value={tier?.requests30d == null ? "Not counted yet" : tier.requests30d.toLocaleString("en-US")}
             detail={tier?.requests30d == null ? "Counted once a day" : undefined}
           />
           <Stat label="Incidents opened" value={d.extra.stats.opened.toLocaleString("en-US")} />
+          <Stat label="Alerts emailed" value={d.extra.emailed.toLocaleString("en-US")} />
         </dl>
       </section>
     </Shell>
