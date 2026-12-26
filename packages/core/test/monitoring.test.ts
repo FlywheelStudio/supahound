@@ -9,7 +9,7 @@ const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000);
 const healthy: MonitoringFacts = {
   createdAt: ago(60 * 24 * 30), paused: false, disconnectReason: null, activeUntil: null, pollable: true,
   checkedThrough: ago(3), lastFinished: { status: "ok", errorCode: null, at: ago(1) }, quiet: null,
-  ownershipLoaded: true, callerBlind: [], postureLoadedAt: ago(60),
+  ownershipLoaded: true, callerBlind: [], notAllRead: [], postureLoadedAt: ago(60),
 };
 const status = (over: Partial<MonitoringFacts>, billingOn = true) => monitoringStatus({ ...healthy, ...over }, NOW, billingOn);
 const short = (over: Partial<MonitoringFacts>, billingOn = true) => {
@@ -85,6 +85,11 @@ describe("blindChecks", () => {
     expect(blind({ postureLoadedAt: ago(48 * 60 + 1) })).toEqual(["exposed_read", "rpc_exposure", "storage_listing"].map((d) => `${d}:posture_stale`));
   });
 
+  it("names a check that could not read all the traffic, after the more basic reasons", () => {
+    expect(blind({ notAllRead: ["exposed_read"] })).toEqual(["exposed_read:not_all_read"]);
+    expect(blind({ ownershipLoaded: false, notAllRead: ["cross_tenant"] })).toEqual(["cross_tenant:ownership_not_loaded"]);
+  });
+
   it("covers every detector", () => {
     expect(ALL_CHECKS).toHaveLength(5);
     expect(blind({ ownershipLoaded: false, callerBlind: ["service_role_misuse"], postureLoadedAt: null })).toHaveLength(ALL_CHECKS.length);
@@ -95,7 +100,7 @@ describe("causeOf", () => {
   it.each([
     ["grant_revoked", "access_revoked"], ["unauthorized", "access_refused"], ["token_refresh_failed", "network_error"],
     ["rate_limited", "rate_limited"], ["query_failed", "query_failed"], ["network_error", "network_error"],
-    ["rollup_saturated", "too_much_traffic"], ["worker_lost", "internal"], ["token_unavailable", "internal"],
+    ["rollup_saturated", "too_much_traffic"], ["rollup_partial", "too_much_traffic"], ["poll_crashed", "internal"], ["window_skipped", "internal"], ["worker_lost", "internal"], ["token_unavailable", "internal"],
     // A code this version does not know, a name from Object.prototype, and no code.
     ["added_later", "internal"], ["constructor", "internal"], [null, "internal"],
   ] as const)("maps %s to %s", (code, cause) => expect(causeOf(code)).toBe(cause));

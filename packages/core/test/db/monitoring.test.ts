@@ -80,6 +80,17 @@ describe.skipIf(pgInfo === null)("monitoring facts", () => {
     expect((await facts(a)).callerBlind).toEqual([]);
   });
 
+  it("says when several of the latest polls could not check all the traffic, and clears soon after", async () => {
+    await run(a, 30, { templates: 4, blind: ["exposed_read"] });
+    await run(a, 29, { templates: 4, blind: ["exposed_read", "cross_tenant"] });
+    expect((await facts(a)).notAllRead).toEqual([]);
+    await run(a, 28, { templates: 4, blind: ["exposed_read"] });
+    expect((await facts(a)).notAllRead).toEqual(["exposed_read"]);
+    expect((await facts(a)).callerBlind).toEqual([]);
+    for (let m = 27; m > 19; m--) await run(a, m, { templates: 4 });
+    expect((await facts(a)).notAllRead).toEqual([]);
+  });
+
   it("reads billing as the scheduler does: a pollable status or a staff exemption", async () => {
     const set = (sql: string) => db.admin.query(`INSERT INTO supahound.billing_accounts (tenant_id) VALUES ($1) ON CONFLICT DO NOTHING`, [a.tenantId])
       .then(() => db.admin.query(`UPDATE supahound.billing_accounts SET ${sql} WHERE tenant_id = $1`, [a.tenantId]));

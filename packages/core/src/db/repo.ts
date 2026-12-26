@@ -485,6 +485,10 @@ export const LOG_GAP_WINDOWS = 60;
 // Polls in the newest LOG_GAP_WINDOWS that saw REST traffic with an empty caller field before a
 // check counts as blind (issue #130). One such window is normal: a single call with no user token.
 export const CALLER_BLIND_WINDOWS = 3;
+// Of the newest NOT_ALL_READ_POLLS polls, how many could not run a check on all the traffic they saw
+// before the project says so. Few polls, so it clears within minutes.
+export const NOT_ALL_READ_POLLS = 10;
+export const NOT_ALL_READ_WINDOWS = 3;
 
 function crossTenantCoverage(lastUnassessed: string[] | null, loaded: boolean, empty: boolean): ProjectSummary["crossTenant"] {
   if (lastUnassessed?.includes("cross_tenant")) return "unable_to_assess";
@@ -510,7 +514,7 @@ export async function listProjects(tx: TenantTx): Promise<ProjectSummary[]> {
     rpc_burst_hits: number; role: ProjectRole | null; active_until: Date | null; delete_after: Date | null; had_traffic: boolean;
     created_at: Date; disconnect_reason: MonitoringFacts["disconnectReason"]; pollable: boolean; checked_through: Date | null;
     finished_status: "ok" | "unable_to_assess" | null; finished_error: string | null; finished_at: Date | null; log_quiet: boolean;
-    saw_callers: boolean; blind_cross_tenant: number; blind_service_role: number; posture_loaded_at: Date | null;
+    saw_callers: boolean; blind_cross_tenant: number; blind_service_role: number; not_all_read: MonitoringFacts["notAllRead"]; posture_loaded_at: Date | null;
   }>(
     `SELECT p.id, p.name, p.supabase_ref, p.paused, p.last_polled_at, p.email_alerts, p.rpc_burst_hits, p.active_until, p.delete_after,
             supahound.project_role(p.id) AS role,
@@ -533,6 +537,10 @@ export async function listProjects(tx: TenantTx): Promise<ProjectSummary[]> {
               ORDER BY r.started_at DESC LIMIT 1) AS checked_through,
             finished.status AS finished_status, finished.error_code AS finished_error, finished.finished_at,
             callers.saw_callers, callers.blind_cross_tenant, callers.blind_service_role,
+            ARRAY(SELECT d FROM (SELECT r.templates, r.unassessed_detectors FROM supahound.poll_runs r
+                                 WHERE r.tenant_id = p.tenant_id AND r.project_id = p.id AND r.status = 'ok'
+                                 ORDER BY r.started_at DESC LIMIT ${NOT_ALL_READ_POLLS}) g, unnest(g.unassessed_detectors) d
+                  WHERE g.templates > 0 GROUP BY d HAVING count(*) >= ${NOT_ALL_READ_WINDOWS} ORDER BY d) AS not_all_read,
             (SELECT s.catalog_scanned_at FROM supahound.posture_scans s
               WHERE s.tenant_id = p.tenant_id AND s.project_id = p.id) AS posture_loaded_at
      FROM supahound.projects p
@@ -571,6 +579,7 @@ export async function listProjects(tx: TenantTx): Promise<ProjectSummary[]> {
       quiet: !r.log_quiet ? null : r.had_traffic ? "stopped" : "never",
       ownershipLoaded: r.ownership_loaded,
       callerBlind: callerBlind(r.saw_callers, r.blind_cross_tenant, r.blind_service_role),
+      notAllRead: r.not_all_read,
       postureLoadedAt: r.posture_loaded_at,
     },
   }));
