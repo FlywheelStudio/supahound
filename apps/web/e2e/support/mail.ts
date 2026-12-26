@@ -47,3 +47,9 @@ export function inviteLinkIn(mail: SentMail): string {
   const url = new URL(m[0]);
   return `${url.pathname}${url.search}`;
 }
+
+// The "I fixed this" link in an alert email, or null when the email has none (decision 052).
+export function fixLinkIn(text: string): string | null {
+  const m = /https?:\/\/[^\s]+(\/fixed\?token=[^\s]+)/.exec(text);
+  return m ? m[1]! : null;
+}

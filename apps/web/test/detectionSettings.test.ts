@@ -1,81 +1,20 @@
-import type { MarkOutcome } from "@supahound/core/db/detectionSettings";
 import type { ProjectRole } from "@supahound/core/db/people";
 import type { PostureFinding } from "@supahound/core/posture/types";
 import { projectId, tenantId } from "@supahound/core/tenancy/scope";
 import { describe, expect, it } from "vitest";
-import {
-  canMarkPublic, canSetBurst, handleBurstSetting, handleMarkPublic, handleUnmarkPublic, parseBurstHits, publicNoticeFrom,
-  publicStatus, savedBurstFrom,
-} from "../lib/detectionSettings";
+import { canSetBurst, handleBurstSetting, parseBurstHits, publicStatus, savedBurstFrom } from "../lib/detectionSettings";
 
 // Per-project detection settings (issue #160, decision 045).
 
 const T = tenantId("aaaaaaaa-0000-4000-8000-000000000001");
 const P = projectId("bbbbbbbb-0000-4000-8000-000000000002");
-const POSTURE = `/w/${T}/p/${P}/posture`;
 const NOTIFICATIONS = `/w/${T}/p/${P}/settings/notifications`;
 const ROLES: ProjectRole[] = ["owner", "admin", "editor", "viewer"];
 
 describe("who may change what", () => {
-  it("lets owners and admins mark tables, and owners, admins and editors set the burst threshold", () => {
-    expect(ROLES.filter(canMarkPublic)).toEqual(["owner", "admin"]);
+  it("lets owners, admins and editors set the burst threshold", () => {
     expect(ROLES.filter(canSetBurst)).toEqual(["owner", "admin", "editor"]);
-    expect([canMarkPublic(null), canSetBurst(null)]).toEqual([false, false]);
-  });
-});
-
-describe("marking a table intentionally public", () => {
-  function deps(role: ProjectRole, outcome: MarkOutcome = "marked", removed = true) {
-    const calls: string[] = [];
-    return {
-      calls,
-      mark: {
-        mark: async (table: string) => {
-          calls.push(table);
-          return canMarkPublic(role) ? { allowed: true, outcome } : { allowed: false, outcome: null };
-        },
-      },
-      unmark: {
-        unmark: async (table: string) => {
-          calls.push(table);
-          return canMarkPublic(role) ? { allowed: true, removed } : { allowed: false, removed: false };
-        },
-      },
-    };
-  }
-
-  it("marks and unmarks for owners and admins", async () => {
-    for (const role of ["owner", "admin"] as const) {
-      const d = deps(role);
-      expect(await handleMarkPublic(T, P, "prices", d.mark)).toBe(`${POSTURE}?public=marked#public-tables`);
-      expect(await handleUnmarkPublic(T, P, "prices", d.unmark)).toBe(`${POSTURE}?public=unmarked#public-tables`);
-      expect(d.calls).toEqual(["prices", "prices"]);
-    }
-    expect(await handleMarkPublic(T, P, "prices", deps("owner", "already").mark)).toBe(`${POSTURE}?public=already#public-tables`);
-    expect(await handleUnmarkPublic(T, P, "prices", deps("owner", "marked", false).unmark)).toBe(`${POSTURE}?public=not_marked#public-tables`);
-  });
-
-  it("refuses editors and viewers", async () => {
-    for (const role of ["editor", "viewer"] as const) {
-      expect(await handleMarkPublic(T, P, "prices", deps(role).mark)).toBe(`${POSTURE}?public=role#public-tables`);
-      expect(await handleUnmarkPublic(T, P, "prices", deps(role).unmark)).toBe(`${POSTURE}?public=role#public-tables`);
-    }
-  });
-
-  it("rejects a name that is not a plain identifier, before any database call", async () => {
-    for (const bad of ["Prices", "with space", "x'); DROP TABLE y; --", "", "a".repeat(64), null, undefined]) {
-      const d = deps("owner");
-      expect(await handleMarkPublic(T, P, bad, d.mark)).toBe(`${POSTURE}?public=invalid#public-tables`);
-      expect(await handleUnmarkPublic(T, P, bad, d.unmark)).toBe(`${POSTURE}?public=invalid#public-tables`);
-      expect(d.calls).toEqual([]);
-    }
-  });
-
-  it("shows only known notices", () => {
-    expect(publicNoticeFrom({ public: "marked" })?.tone).toBe("ok");
-    expect(publicNoticeFrom({ public: "role" })?.tone).toBe("error");
-    expect(publicNoticeFrom({ public: "<script>" })).toBeNull();
-    expect(publicNoticeFrom({ public: "toString" })).toBeNull();
+    expect(canSetBurst(null)).toBe(false);
   });
 });
 

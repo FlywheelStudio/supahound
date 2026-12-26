@@ -105,7 +105,7 @@ export default async function WorkspaceSettings({
           <li>While the workspace pays, Supahound deletes none of its data.</li>
           <li>
             Otherwise: incidents and findings {data.window.incidentDays} days after an incident&apos;s last activity, and poll history after{" "}
-            {data.window.incidentDays} days (the latest poll of each project stays). An incident that stays quiet for {RETENTION_DAYS} days is resolved.
+            {data.window.incidentDays} days (the latest poll of each project stays). An incident that stays quiet for {RETENTION_DAYS} days is closed as “Went quiet”.
           </li>
           <li>Security log events: {data.window.securityEventDays} days, and all of them when a closed workspace is deleted.</li>
           <li data-testid="history-plan">

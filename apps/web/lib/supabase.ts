@@ -44,8 +44,9 @@ export async function currentUser(): Promise<SessionUser | null> {
   }
 }
 
-export async function requireUser(): Promise<SessionUser> {
+// `next`: a path of ours to return to after signing in, for pages an email links to.
+export async function requireUser(next?: string): Promise<SessionUser> {
   const user = await currentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect(next ? `/login?next=${encodeURIComponent(next)}` : "/login");
   return user;
 }

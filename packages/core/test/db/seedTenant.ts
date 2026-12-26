@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect } from "vitest";
 import * as billing from "../../src/db/billing.js";
 import * as settings from "../../src/db/detectionSettings.js";
+import { createFixLinks, markFixed } from "../../src/db/incidentFixes.js";
 import * as posture from "../../src/db/posture.js";
 import * as repo from "../../src/db/repo.js";
 import { recordSecurityEvent } from "../../src/db/securityEvents.js";
@@ -43,6 +44,8 @@ export async function seedFullTenant(db: Db, name: string, token: string): Promi
     // Decision 050: network memory by name and an expected network.
     await repo.saveNetworkNames(tx, project, ["railway"]);
     await tx.query("INSERT INTO supahound.expected_networks (tenant_id, project_id, network) VALUES ($1, $2, 'example isp')", [tenant, project]);
+    // Decision 062: a mark that ends.
+    await tx.query("INSERT INTO supahound.normal_marks (tenant_id, project_id, kind, name) VALUES ($1, $2, 'function', 'total')", [tenant, project]);
     await repo.appendAudit(tx, { projectId: project, action: "logs_query", detail: { rows: 1 } });
     const owner = randomUUID();
     await tx.query("INSERT INTO supahound.memberships (tenant_id, user_id, role) VALUES ($1, $2, 'owner')", [tenant, owner]);
@@ -109,6 +112,9 @@ export async function seedFullTenant(db: Db, name: string, token: string): Promi
     }, new Date());
     // Detection settings (decision 045): one table marked intentionally public.
     expect(await settings.markPublicTable(tx, project, "notes", null)).toBe("marked");
+    // "I fixed this" (decision 052): a mark and an email link.
+    expect(await markFixed(tx, { project, incident, by: owner, source: "email_link", now: new Date() })).toBe("fixed");
+    await createFixLinks(tx, { project, incident, users: [owner], now: new Date() });
     return { tenant, connection, project, run, incident };
   });
 }

@@ -128,6 +128,8 @@ export function detectCrossTenant(event: EdgeEvent, ownership: OwnershipMap): Fi
       foreignIdCount: foreign.length,
       foreignIdFingerprint: foreign.length > 0 ? fingerprint(foreign.sort().join(",")) : null,
       unparsedFilters: parsed.unparsed.length,
+      // Tables other than `table` that this request also crossed (an embedded read).
+      otherTables: new Set(live.map((m) => m.table)).size - 1,
     },
   };
 }

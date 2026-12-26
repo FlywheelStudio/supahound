@@ -9,6 +9,7 @@
 | [TESTING.md](TESTING.md) | Test tiers, commands, E2E stack, UAT catalogue, mutation checks |
 | [self-hosting.md](self-hosting.md) | Run Supahound on your own Supabase and Cloudflare accounts: every key, step and limit (alpha) |
 | [WORKFLOW.md](WORKFLOW.md) | Issue → branch → PR → develop → main; labels, automation, rules |
+| [features/marked-normal.md](features/marked-normal.md) | "This is normal for my app" (#223, #230, #246): one confirm page and one list for networks, tables, functions, buckets and support staff, the 90-day end, the "Marked normal" status, who is told |
 | [features/expected-networks.md](features/expected-networks.md) | Detector 4 without an ASN (#184, #185): platform names, one incident per network, no repeat email within 7 days, Owners and Admins mark expected networks, network memory by name, tests |
 | [features/scan-domains.md](features/scan-domains.md) | Security scan domains per project (#100): one project per verified domain, attach and detach by Owners and Admins, the Security scan tab, RLS on the scan tables, tests |
 | [features/project-removal-grace.md](features/project-removal-grace.md) | Project removal with a grace period (decision 042): active until the period ends, deleted 7 days later unless kept; Keep project, re-pick, portal cancel by webhook, the data job, tests |
@@ -17,6 +18,7 @@
 | [features/posture-scan.md](features/posture-scan.md) | Posture scan (#11): RLS coverage, open policies, views, Security Advisor; first poll, daily and Scan now; severity raise; fix prompts; tests |
 | [features/project-people.md](features/project-people.md) | People and roles per project (#24): Owner/Admin/Editor/Viewer, RLS by project, email invites, the role matrix, tests |
 | [features/web-latency.md](features/web-latency.md) | Web latency: Worker placed next to Postgres, one round trip to open a transaction, pending bar on links, no loading.tsx |
+| [features/incident-fixed.md](features/incident-fixed.md) | "I fixed this" (#211): mark and undo on the incident page, the email link without sign-in, "Came back" incidents and emails, tests |
 | [features/incident-history.md](features/incident-history.md) | Incident history (#44): 30-day list per project with keyset pages, incident detail, 404 rules, tests |
 | [features/project-navigation.md](features/project-navigation.md) | Project navigation (#98): project dropdown, project dashboard and settings, the URL holds the project |
 | [features/incident-alert-email.md](features/incident-alert-email.md) | Incident alert email (#16): threshold per project, the incident row as outbox, tests; recipients per project since #24 |
@@ -79,3 +81,8 @@
 | [decisions/048-enterprise-history.md](decisions/048-enterprise-history.md) | Enterprise history: an operator-set workspace flag (`billing_accounts.enterprise_at`) or a staff exemption gives a year of incidents, findings and security events; pages and the data job read the window from the plan; nothing deleted while paying; a downgrade hides at once (amends 035, 037, 044; #170) |
 | [decisions/050-expected-callers.md](decisions/050-expected-callers.md) | Service-role alerts without an ASN: platform names are hosting, the actor keys on the network name, a repeat within 7 days of a sent email does not email again, Owners and Admins mark expected networks (#184) |
 | [decisions/051-explicit-actor-and-role-gated-writes.md](decisions/051-explicit-actor-and-role-gated-writes.md) | Every transaction names its actor (system, user or invite) or sees nothing; role rules in RLS for workspace tables; bounded polls that record every gap; invite limits; sign-in links need "Continue"; three migrations with a deploy order (#203 to #209) |
+| [decisions/052-incident-fixed.md](decisions/052-incident-fixed.md) | "I fixed this" closes one incident and silences nothing; the same cause again is a new incident that emails inside the repeat window; the email link works without sign-in, once, on Confirm; a repeat must cover the same tables (amends 050; #211) |
+| [decisions/061-marked-normal.md](decisions/061-marked-normal.md) | "This is normal for my app" marks one named network or table, behind sign-in, tells everyone, and is never offered for a leaked key or a critical incident (#223) |
+| [decisions/062-marks-that-end.md](decisions/062-marks-that-end.md) | Functions and buckets can be marked normal for 90 days; bursts still alert; "Still normal?" email a week before the end (#230) |
+| [decisions/063-person-marks.md](decisions/063-person-marks.md) | An Owner can mark one person's single-customer lookups on one table normal for 90 days, after entering that person's user ID; anything wider still alerts (amends 061; #246) |
+| [decisions/060-quiet-first-day.md](decisions/060-quiet-first-day.md) | For 24 hours after a project is added, medium and low incidents wait for one summary email; critical and high email at once (#243) |

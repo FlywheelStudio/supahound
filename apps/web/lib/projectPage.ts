@@ -40,10 +40,12 @@ export function parseIds(rawTenant: string, rawProject: string): { tenant: Tenan
 export async function loadProjectPage<T = null>(
   params: Promise<{ tenantId: string; projectId: string }>,
   extra?: (tx: TenantTx, project: ProjectSummary, role: ProjectRole) => Promise<T>,
+  // The page's own path, for pages an email links to: a signed-out person comes back to it.
+  self?: (tenant: TenantId, project: ProjectId) => string,
 ): Promise<ProjectPageData<T>> {
-  const user = await requireUser();
   const raw = await params;
   const { tenant, project: id } = parseIds(raw.tenantId, raw.projectId);
+  const user = await requireUser(self?.(tenant, id));
   const data = await withPool((pool) =>
     paidTenant(pool, user.id, tenant, async (tx, role, access) => {
       const projects = await listProjects(tx);

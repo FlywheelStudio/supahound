@@ -62,7 +62,7 @@ test.describe("UAT: incident history", () => {
     await expect(first).toContainText("Open");
     await expect(first).toContainText("Cross-tenant data access");
     await expect(history(page).getByRole("listitem").nth(1)).toContainText("11 requests");
-    await expect(history(page).getByRole("listitem").nth(1)).toContainText("Resolved");
+    await expect(history(page).getByRole("listitem").nth(1)).toContainText("Went quiet");
     await expect(history(page).getByRole("listitem").nth(24)).toContainText("34 requests");
     const page1 = await hrefs(page);
 
@@ -119,7 +119,7 @@ test.describe("UAT: incident history", () => {
     // An incident with no stored summary still shows its facts and a summary from the counts.
     await page.goto(`/w/${tenant}/p/${ids.Api}/incidents`);
     await settled(page);
-    await history(page).getByRole("link", { name: /Resolved/ }).click();
+    await history(page).getByRole("link", { name: /Went quiet/ }).click();
     await expect(page.getByRole("heading", { name: "Service-role key misuse" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Summary" })).toContainText("11 requests in 2 findings.");
     await expect(page.getByRole("region", { name: "Incident facts" })).toContainText("Duration7 minutes");
