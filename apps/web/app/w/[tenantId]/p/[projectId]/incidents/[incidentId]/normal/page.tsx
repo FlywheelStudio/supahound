@@ -1,0 +1,99 @@
+import { detectorLabel, neverNormal } from "@supahound/core/alerts/email";
+import { historyWindow } from "@supahound/core/db/billing";
+import { incidentCauses } from "@supahound/core/db/normalMarks";
+import { listPeople } from "@supahound/core/db/people";
+import { getIncident } from "@supahound/core/db/repo";
+import { notFound } from "next/navigation";
+import Link from "../../../../../../../../components/NavLink";
+import { SeverityBadge, Shell } from "../../../../../../../../components/Shell";
+import { mode } from "../../../../../../../../lib/billing";
+import { parseIncidentId } from "../../../../../../../../lib/incidents";
+import { incidentPath, markNormalPath, projectPath } from "../../../../../../../../lib/nav";
+import { canMarkNormal, causeText } from "../../../../../../../../lib/normal";
+import { loadProjectPage } from "../../../../../../../../lib/projectPage";
+import { markNormalAction } from "../../../settings/normal/actions";
+
+// "This is normal for my app" for one incident (issue #223, decision 061). The alert email and the
+// incident page link here. Opening it changes nothing. Each cause is marked on its own, after the page
+// says what goes quiet and what still alerts.
+
+function Why({ children }: { children: React.ReactNode }) {
+  return <p className="mb-6 rounded-md border border-slate-200 bg-white p-4 text-sm text-slate-700">{children}</p>;
+}
+
+export default async function MarkNormal({ params }: { params: Promise<{ tenantId: string; projectId: string; incidentId: string }> }) {
+  const id = parseIncidentId((await params).incidentId);
+  if (!id) notFound();
+  const d = await loadProjectPage(params, async (tx, p, role) => ({
+    incident: await getIncident(tx, p.id, id, { now: new Date(), days: (await historyWindow(tx)).incidentDays }),
+    causes: await incidentCauses(tx, p.id, id),
+    // Who can, for someone who cannot.
+    people: canMarkNormal(role) ? [] : (await listPeople(tx, p.id)).filter((x) => canMarkNormal(x.role) && x.email),
+  }), (t, p) => markNormalPath(t, p, id));
+  const { tenant, project: p } = d;
+  const { incident: i, causes, people } = d.extra;
+  if (!i) notFound();
+  const never = neverNormal(i);
+
+  return (
+    <Shell tenant={tenant} role={d.role} projects={d.projects} tiers={d.tiers} billingOn={mode() !== "off"} active={{ kind: "project", project: p, page: "incidents" }}>
+      <Link href={incidentPath(tenant, p.id, i.id)} className="text-sm text-slate-600 hover:text-slate-950">← Back to the incident</Link>
+      <h1 className="mt-2 text-2xl font-semibold">Is this normal for your app?</h1>
+      <p className="mb-6 mt-2 flex flex-wrap items-center gap-3 text-sm text-slate-600">
+        <SeverityBadge severity={i.severity} /> {i.detectors.map(detectorLabel).join(" and ")} on {p.name}
+      </p>
+
+      {never === "leaked_key" ? (
+        <Why>
+          This can&apos;t be marked normal. The service-role key was used from a browser or a mobile app, where anyone can copy it,
+          and it gives full access to your database. Supahound always alerts on that. Replace the key, then mark the incident fixed.
+        </Why>
+      ) : never === "critical" ? (
+        <Why>
+          Critical incidents can&apos;t be marked normal from here, so nobody silences one in a hurry.
+          {causes.some((c) => c.kind === "table") && (
+            <> If anyone is meant to read this table, an owner or admin can mark it on <Link href={`${projectPath(tenant, p.id, "posture")}#public-tables`} className="underline">Posture</Link>.</>
+          )}
+        </Why>
+      ) : causes.length === 0 ? (
+        <Why>
+          {i.status === "normal" ? (
+            <>Everything in this incident is already marked normal. <Link href={projectPath(tenant, p.id, "normal")} className="underline">Review the marks</Link></>
+          ) : "Nothing in this incident can be marked normal. Supahound marks one named network or table, and it found none here."}
+        </Why>
+      ) : !canMarkNormal(d.projectRole) ? (
+        <Why>
+          Only the project&apos;s owners and admins can mark something normal.
+          {people.length > 0 && ` Ask ${people.slice(0, 5).map((x) => x.email).join(", ")}.`}
+        </Why>
+      ) : (
+        <ul aria-label="What to mark normal" className="mb-6 space-y-4">
+          {causes.map((c) => {
+            const text = causeText(c);
+            return (
+              <li key={`${c.kind}:${c.name}`} className="rounded-md border border-slate-200 bg-white p-4">
+                <h2 className="font-semibold">{text.question}</h2>
+                <dl className="mt-3 space-y-2 text-sm text-slate-700">
+                  <div><dt className="font-medium text-slate-950">Goes quiet</dt><dd>{text.quiet}</dd></div>
+                  <div><dt className="font-medium text-slate-950">Still alerts</dt><dd>{text.still}</dd></div>
+                </dl>
+                <form action={markNormalAction} className="mt-4">
+                  <input type="hidden" name="tenantId" value={tenant} />
+                  <input type="hidden" name="projectId" value={p.id} />
+                  <input type="hidden" name="kind" value={c.kind} />
+                  <input type="hidden" name="name" value={c.name} />
+                  <button aria-label={`Confirm: ${text.label} is normal`} className="w-full rounded-md bg-slate-950 px-4 py-2 font-medium text-white hover:bg-slate-800 md:w-auto">
+                    Confirm, this is normal
+                  </button>
+                </form>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {causes.length > 0 && never === null && canMarkNormal(d.projectRole) && (
+        <p className="text-sm text-slate-600">It stays quiet until an owner or admin removes the mark. Everyone on the project gets an email about it.</p>
+      )}
+    </Shell>
+  );
+}

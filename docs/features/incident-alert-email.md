@@ -1,6 +1,6 @@
 # Incident alert email
 
-Issue #16. Decisions 014 and 030. Repeat suppression: issue #184, decision 050.
+Issue #16. Decisions 014 and 030. Repeat suppression: issue #184, decision 050. The "I fixed this" button: [incident-fixed.md](incident-fixed.md), decision 052. The "This is normal for my app" link: [marked-normal.md](marked-normal.md), decision 061.
 
 ## What it does
 
@@ -29,14 +29,16 @@ above, high and above, critical only, or off. Members see the setting.
 3. **Poll** (`packages/core/src/poller/pollProject.ts`). Step 4 explains an incident when the
    engine pages it or when it will email and is new or changed severity. Step 5 saves. Step 6,
    `sendPendingAlerts`:
-   - one tenant transaction loads the project, `repo.pendingAlerts` and `repo.alertRecipients`;
+   - one tenant transaction loads the project, `repo.pendingAlerts` and `repo.alertPeople`;
    - for up to 10 pending incidents, `renderIncidentEmail` builds the email and the poller sends it
      to each recipient separately;
    - one more transaction marks the incident (`repo.markAlerted`) when at least one send worked or
      there was nobody to send to, and appends an `alert_email` audit row with counts only.
    - before the first email of an incident, `repo.repeatAlertSent` checks the audit log. If
      another incident of this project with the same actor and signal set had an email sent at the
-     same or a higher severity in the last 7 days, no email goes out. The incident is marked
+     same or a higher severity in the last 7 days, and that email covered every table, function and
+     bucket of this one, no email goes out. An incident that came back after "I fixed this" always
+     emails (decision 052). The incident is marked
      alerted and audited with outcome `repeat_suppressed` (decision 050). Critical incidents and
      browser or mobile-app callers are never suppressed.
    It never throws: a failure here cannot fail a poll whose results are saved.

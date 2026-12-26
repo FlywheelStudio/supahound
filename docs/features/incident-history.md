@@ -9,8 +9,8 @@ on an Enterprise or staff-exempt workspace ([decision 048](../decisions/048-ente
 
 | Page | Path under `/w/<tenant>/p/<project>` | Shows |
 | --- | --- | --- |
-| Incidents | `/incidents` | Open and resolved incidents in the window, newest first, 25 to a page; "Older incidents" and "Newest" links |
-| Incident detail | `/incidents/<incident>` | Detectors, severity, status; actor alias, requests, findings, first and last seen, duration; signals; summary and likely impact; suggested fix |
+| Incidents | `/incidents` | Incidents of every status in the window, newest first, 25 to a page; "Older incidents" and "Newest" links |
+| Incident detail | `/incidents/<incident>` | Detectors, severity, status (Open, Marked fixed, Marked normal, Went quiet; [incident-fixed.md](incident-fixed.md), [marked-normal.md](marked-normal.md)); actor alias, requests, findings, first and last seen, duration; signals; summary and likely impact; suggested fix |
 
 The project dashboard and the workspace overview link each open incident to its detail page.
 

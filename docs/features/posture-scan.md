@@ -54,10 +54,11 @@ function and GraphQL checks (#135).
 
 ## Intentionally public tables and the RPC burst threshold (#160, decision 045)
 
-- **Intentionally public tables.** The Posture page's "Intentionally public tables" section lists
-  the marked tables (with Unmark) and the tables posture shows anyone can read
+- **Intentionally public tables.** The Posture page's "Intentionally public tables" section says
+  how many tables are marked, links to the Marked normal list ([marked-normal.md](marked-normal.md),
+  where Remove is), and lists the tables posture shows anyone can read
   (`anonReadableTables`), each with "Mark intentionally public". Owners and Admins only
-  (`mark_public`); others see the list and a note. The poller drops marked tables from detector 11's
+  (`mark_normal`); others see a note. The poller drops marked tables from detector 11's
   watch list before it builds the rollup SQL (`withoutPublicTables` in `posture/findings.ts`), so
   their anon reads are never fetched. On the page, `acceptedAsPublic` turns a marked table's
   read-only findings (RLS off with SELECT-only grants, a SELECT-only read-all policy, the Advisor's

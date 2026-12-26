@@ -15,7 +15,8 @@ feature makes the detector work from the name:
   the normalized name, so a cloud server and a home connection never share an incident.
 - **No repeat emails.** A new incident does not email when the same project, actor and signal set
   had an email sent at the same or a higher severity in the last 7 days. The dashboard lists it.
-- **Expected networks.** Owners and Admins mark a network as expected from the incident page. The
+- **Expected networks.** Owners and Admins mark a network as expected through "This is normal for
+  my app" ([marked-normal.md](marked-normal.md)). The
   detector then raises no network signal for it. A browser, app or manual tool still alerts.
 - **Network memory by provider.** "A hosting network not seen before" works without an ASN. It
   means a different provider: another Amazon region is not new.
@@ -40,11 +41,7 @@ feature makes the detector work from the name:
    severity. On a match: no email, the incident is marked alerted, and the audit row says
    `repeat_suppressed`. Critical incidents and `browser_caller` or `mobile_app_caller` are never
    suppressed (`repeatSuppressible` in `alerts/email.ts`).
-5. **Mark** (web). The incident page shows the network names its findings carry
-   (`incidentNetworkNames`). For Owners and Admins, and only when the incident has a network signal,
-   it offers "Mark as expected" for each unmarked name. The action (`markExpectedNetworkAction` in
-   `settings/actions.ts`) checks the role in the same transaction as the write, and redirects to
-   Settings → Notifications, which lists the marks with Remove. Logic: `apps/web/lib/detectionSettings.ts`.
+5. **Mark** (web). See [marked-normal.md](marked-normal.md).
 
 ## Data model and RLS
 
@@ -77,9 +74,8 @@ None new. The detector reads the same edge-log fields.
   the audit trail, stored names only, tenant isolation, poller-only memory writes; two full polls:
   silent first-poll learning, `new_network` once, a marked home network goes quiet, a browser on a
   marked network still alerts.
-- `apps/web/test/expectedNetworks.test.ts`: roles, redirects and notices, input refused before any
-  database call, which networks the incident page offers.
-- UAT-W55 (`expectedNetworks.uat.spec.ts`).
+- `apps/web/test/normal.test.ts`: roles, redirects and notices, input refused before any database call.
+- UAT-W55 (`markedNormal.uat.spec.ts`).
 - Mutation checks in `docs/TESTING.md`.
 - Replay, local only: 24 hours of rollup rows from two dogfood projects. Before #182: 11 High
   findings; after this feature: 0. Replayed as sequential polls in first-seen order: 0
