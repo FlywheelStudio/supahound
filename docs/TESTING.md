@@ -102,7 +102,9 @@ token in a string literal had no finding at all (in a `TOKEN=` line only the def
   from a non-author records nothing; an author's sign comment writes the old Lite record shape,
   flips the comment and re-runs the failed PR run; a write conflict retries and keeps the other
   signature; an unlinked commit email fails. Dropping the allowlist, the signature lookup or the
-  re-run each failed it.
+  re-run each failed it. On 2026-12-25 it ran the same way again: a maintainer's PR with commits by
+  the `claude` account passes; a PR opened by an unsigned outsider fails whoever its commits name,
+  and passes after they sign. Dropping the opener check or the `claude` entry each failed it.
 - `scorecard.yml` (OpenSSF Scorecard) is a grade, not a gate: it files code scanning alerts.
 
 ### Self-hosting checks
