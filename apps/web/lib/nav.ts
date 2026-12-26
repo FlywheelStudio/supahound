@@ -52,10 +52,19 @@ const item = (label: string, href: string, current: boolean, soon = false): NavI
 
 export function projectNav(tenant: TenantId, project: ProjectId, active: ProjectPage): NavGroup[] {
   const p = (page: ProjectPage, label: string) => item(label, projectPath(tenant, project, page), page === active, SOON.has(page));
+  const exposures = item("Exposures", projectPath(tenant, project, "posture"), active === "posture" || active === "findings");
   return [
-    { label: null, items: [p("dashboard", "Dashboard"), p("incidents", "Incidents"), p("posture", "Posture"), p("findings", "Security scan")] },
+    { label: null, items: [p("dashboard", "Dashboard"), p("incidents", "Incidents"), exposures] },
     { label: "Settings", items: [p("general", "General"), p("notifications", "Notifications"), p("plan", "Plan & billing"), p("people", "People")] },
   ];
+}
+
+// The two views of Exposures (#236). Alert emails name them, so they keep their names and addresses.
+export type ExposurePage = Extract<ProjectPage, "posture" | "findings">;
+
+export function exposureViews(tenant: TenantId, project: ProjectId, active: ExposurePage): NavItem[] {
+  const view = (page: ExposurePage, label: string) => item(label, projectPath(tenant, project, page), page === active);
+  return [view("posture", "Posture"), view("findings", "Security scan")];
 }
 
 export function workspaceNav(tenant: TenantId, active: WorkspacePage | null, billingOn: boolean): NavGroup {

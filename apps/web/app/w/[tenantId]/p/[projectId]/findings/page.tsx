@@ -1,4 +1,5 @@
 import { MAX_FINDINGS_PER_SCAN, projectScanResults } from "@supahound/core/db/scanDomains";
+import { ExposuresHeader } from "../../../../../../components/ExposuresHeader";
 import Link from "../../../../../../components/NavLink";
 import { SeverityBadge, Shell } from "../../../../../../components/Shell";
 import { mode } from "../../../../../../lib/billing";
@@ -26,7 +27,8 @@ export default async function ProjectFindings({ params }: { params: Promise<{ te
 
   return (
     <Shell tenant={tenant} role={d.role} projects={d.projects} tiers={d.tiers} billingOn={mode() !== "off"} active={{ kind: "project", project: p, page: "findings" }}>
-      <h1 className="mb-2 text-2xl font-semibold">Security scan</h1>
+      <ExposuresHeader tenant={tenant} project={p.id} active="findings" />
+      <h2 className="mb-2 text-lg font-semibold">Security scan</h2>
       <p className="mb-6 text-sm text-slate-600">
         What the security scan found on the domains attached to {p.name}: exposed keys in client code, public source maps,
         leak paths and what the site&apos;s anon key can reach, each with the fix.
@@ -54,7 +56,7 @@ export default async function ProjectFindings({ params }: { params: Promise<{ te
             const findings = r.latest?.findings ?? [];
             return (
               <section key={r.id} aria-label={`Scan of ${r.apex}`} className="rounded-md border border-slate-200 bg-white p-4">
-                <h2 className="font-mono text-lg font-semibold">{r.apex}</h2>
+                <h3 className="font-mono text-lg font-semibold">{r.apex}</h3>
                 <p className="mt-1 text-sm text-slate-600">
                   {scanStateText(r)}
                   {r.latest && ` ${findingCountsText(findings)}.`}

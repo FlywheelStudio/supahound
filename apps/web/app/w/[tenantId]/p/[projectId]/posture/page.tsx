@@ -2,6 +2,7 @@ import { listPublicTables } from "@supahound/core/db/detectionSettings";
 import { getPostureScan, postureView } from "@supahound/core/db/posture";
 import { anonReadableTables, countBySeverity } from "@supahound/core/posture/findings";
 import { fixPrompt } from "@supahound/core/posture/fix";
+import { ExposuresHeader } from "../../../../../../components/ExposuresHeader";
 import { Notice, SeverityBadge, Shell } from "../../../../../../components/Shell";
 import { mode } from "../../../../../../lib/billing";
 import { ACCEPTED_LABEL, canMarkPublic, publicNoticeFrom, publicStatus, WRITES_OPEN_TEXT } from "../../../../../../lib/detectionSettings";
@@ -43,7 +44,8 @@ export default async function ProjectPosture({
 
   return (
     <Shell tenant={tenant} role={d.role} projects={d.projects} tiers={d.tiers} billingOn={mode() !== "off"} active={{ kind: "project", project: p, page: "posture" }}>
-      <h1 className="mb-2 text-2xl font-semibold">Posture</h1>
+      <ExposuresHeader tenant={tenant} project={p.id} active="posture" />
+      <h2 className="mb-2 text-lg font-semibold">Posture</h2>
       <p className="mb-6 text-sm text-slate-600">
         Supahound checks the tables, views and RLS policies in the public schema of {p.name}, and reads Supabase&apos;s Security
         Advisor. It scans on the first poll, then every day.
@@ -115,7 +117,7 @@ export default async function ProjectPosture({
       {graphqlNote && <p aria-label="Hidden GraphQL findings" className="mt-4 text-sm text-slate-600">{graphqlNote}</p>}
 
       <section id="public-tables" aria-labelledby="public-heading" className="mt-10 rounded-md border border-slate-200 bg-white p-6">
-        <h2 id="public-heading" className="mb-2 font-semibold">Intentionally public tables</h2>
+        <h3 id="public-heading" className="mb-2 font-semibold">Intentionally public tables</h3>
         <p className="mb-4 text-sm text-slate-700">
           Some tables are meant to be read by anyone, such as a price list or a country lookup. Mark one intentionally public
           and Supahound stops alerting on anonymous reads of it from the next poll, and shows its read findings as accepted.

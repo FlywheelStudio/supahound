@@ -11,11 +11,15 @@ and the app opens that project's dashboard. Each project has these pages:
 | --- | --- | --- |
 | Dashboard | (none) | Monitoring status ([service-status.md](service-status.md), #212), top 5 open incidents, 24-hour activity, posture, last 30 days ([project-dashboard.md](project-dashboard.md), #219) |
 | Incidents | `/incidents` | 30-day history, newest first, and `/incidents/<id>` detail ([incident-history.md](incident-history.md), #44) |
-| Security scan | `/findings` | The newest finished scan of each attached domain ([scan-domains.md](scan-domains.md), #100) |
+| Exposures: Posture | `/posture` | RLS, policies and Security Advisor findings with fix SQL ([posture-scan.md](posture-scan.md), #11) |
+| Exposures: Security scan | `/findings` | The newest finished scan of each attached domain ([scan-domains.md](scan-domains.md), #100) |
 | Settings → General | `/settings` | Name, ref, monitoring status, logs checked through; Security scan domains (attach, detach: owners and admins, #100); Remove (owners and admins) |
 | Settings → Notifications | `/settings/notifications` | Email alert threshold (decision 030); SMS disabled, Coming soon (#32) |
 | Settings → Plan & billing | `/settings/plan` | Tier, price, 30-day requests, how the tier is set; read-only until #99 |
 | Settings → People | `/settings/people` | Coming soon (#24, decision 033) |
+
+**Exposures** (#236) is one navigation item with two views, Posture (the database) and Security scan
+(the website). The views keep their names and addresses, because alert emails mention them.
 
 The workspace pages (Overview, Projects, Billing) stay at `/w/<tenant>`, `/w/<tenant>/projects`
 and `/w/<tenant>/billing`, and sit in the sidebar under "Workspace".

@@ -74,7 +74,7 @@ test.describe("UAT: posture scan", () => {
     await expect(posture.getByRole("listitem").first()).toContainText("Row level security is offpublic.notes");
 
     await settled(page);
-    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Posture" }).click();
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Exposures" }).click();
     await expect(page).toHaveURL(`/w/${tenant}/p/${ids.Shop}/posture`);
     await expect(page.getByRole("heading", { name: "Posture" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Scan status" })).toContainText("checked 2 tables, 1 views, 1 policies");
