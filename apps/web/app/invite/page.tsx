@@ -2,6 +2,7 @@ import { previewInvite } from "@supahound/core/db/people";
 import Link from "../../components/NavLink";
 import { withPool } from "../../lib/db";
 import { ACCEPT_ERRORS, invitePagePath, ROLE_HELP, ROLE_LABEL } from "../../lib/people";
+import { messageFor } from "../../lib/security";
 import { currentUser } from "../../lib/supabase";
 import { acceptInviteAction } from "./actions";
 
@@ -17,7 +18,7 @@ export default async function Invite({ searchParams }: { searchParams: Promise<R
   const token = query.token ?? "";
   const user = await currentUser();
   const preview = await withPool((pool) => previewInvite(pool, token, new Date()));
-  const error = query.error && query.error in ACCEPT_ERRORS ? ACCEPT_ERRORS[query.error as keyof typeof ACCEPT_ERRORS] : null;
+  const error = messageFor(ACCEPT_ERRORS, query.error);
 
   if (!preview) {
     return (

@@ -34,6 +34,7 @@ describe("statusView", () => {
     expect(v).toMatchObject({ label: "Not monitoring", tone: "bad", action: "connections" });
     expect(v.text).toContain("up to 24 hours");
     expect(statusView(s("not_monitoring", "delayed", { checkedThrough: null })).text).not.toContain("24 hours");
+    expect(statusView(s("not_monitoring", "too_much_traffic")).text).not.toContain("24 hours");
   });
 
   it("offers no action when the reader cannot fix it", () => {

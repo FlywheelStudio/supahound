@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as repo from "../../src/db/repo.js";
 import { withTenant } from "../../src/db/tenant.js";
+import { ROLLUP_LIMIT } from "../../src/logs/sql.js";
 import { LogsApiError } from "../../src/logs/client.js";
 import { templateExplanation } from "../../src/explainer/template.js";
 import { outageFacts } from "../../src/db/outage.js";
@@ -238,6 +239,28 @@ describe.skipIf(pgInfo === null)("outage email", () => {
     expect(subjects()).toEqual(["Supahound lost access to Supabase for Initech"]);
     const { rows } = await db.admin.query("SELECT outage_since FROM supahound.projects WHERE id = $1", [s.projectId]);
     expect(rows).toEqual([{ outage_since: null }]);
+  });
+
+  it("sends nothing while a poll checks only the busiest requests, but does for polls that crash", async () => {
+    await ok(0);
+    // Signed-in rows past the cap in every window, down to one minute.
+    const full = Array.from({ length: ROLLUP_LIMIT + 1 }, (_, i) => ({
+      method: "GET", path: `/rest/v1/t${i}`, search: "", status: "200", contentRange: null, userAgent: "x", asn: null, asOrganization: null,
+      jwtSubject: "11111111-1111-4111-8111-111111111111", jwtRole: "authenticated", apiKeyRole: "anon", hits: "1",
+      first_seen: at(0).toISOString(), last_seen: at(0).toISOString(),
+    }));
+    for (let m = 1; m <= 45; m += 4) {
+      expect(await pollProject(scope, deps(m, { queryLogs: async () => full }))).toEqual({ status: "unable_to_assess", errorCode: "rollup_partial" });
+    }
+    expect(sent).toEqual([]);
+
+    await ok(0, other);
+    const crash: Partial<PollDeps> = { queryLogs: async () => null as never };
+    for (let m = 5; m <= 45; m += 5) {
+      expect(await pollProject(other, deps(m, crash))).toEqual({ status: "unable_to_assess", errorCode: "poll_crashed" });
+    }
+    expect(sent.map((m) => m.to)).toEqual(["x@globex.test"]);
+    expect(sent[0]!.text).toContain("on Supahound's side");
   });
 
   it("keeps projects and tenants apart", async () => {

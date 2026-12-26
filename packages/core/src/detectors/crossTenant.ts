@@ -1,7 +1,7 @@
 import { effectiveRole, rowsReturned, type EdgeEvent } from "../logs/event.js";
-import { parseRequest, type Condition } from "../postgrest/query.js";
+import { parseRequest, tableFromPath, type Condition } from "../postgrest/query.js";
 import { commandForMethod, type OwnershipMap } from "../ownership/ownership.js";
-import { fingerprint, maxSeverity, type Finding, type Severity } from "./finding.js";
+import { fingerprint, maxSeverity, userActor, type Finding, type Severity } from "./finding.js";
 
 // Detector 2: a signed-in user filters an ownership column by someone else's ID.
 // Baseline-free: the caller's JWT subject is the expected value, so it alerts from day one.
@@ -67,9 +67,13 @@ export function detectCrossTenant(event: EdgeEvent, ownership: OwnershipMap): Fi
   // Service role bypasses RLS by design (detector 4 covers it); anon has no subject.
   if (subject === null || role === "service_role" || role === "anon") return null;
 
-  const parsed = parseRequest(event.path, event.search);
+  // 401: the platform did not accept the token, so its subject proves nothing about the caller.
+  if (event.status === 401) return null;
+
   const command = commandForMethod(event.method);
-  if (parsed.table === null || command === null) return null;
+  const baseTable = tableFromPath(event.path);
+  if (baseTable === null || command === null) return null;
+  const parsed = parseRequest(event.path, event.search);
 
   // Owner columns for this request: the method's command on the base table; embedded
   // resources are always reads.
@@ -80,7 +84,7 @@ export function detectCrossTenant(event: EdgeEvent, ownership: OwnershipMap): Fi
   const pinnedTables = new Set<string>();
 
   for (const cond of parsed.conditions) {
-    const table = cond.embed ?? parsed.table;
+    const table = cond.embed ?? baseTable;
     const cols = owners(table, cond.embed !== null);
     if (!cols.includes(cond.column)) continue;
     const c = classify(cond, subject);
@@ -108,7 +112,7 @@ export function detectCrossTenant(event: EdgeEvent, ownership: OwnershipMap): Fi
   return {
     detector: "cross_tenant",
     severity: maxSeverity(severities),
-    actor: `user:${subject}`,
+    actor: userActor(subject),
     signals: [...new Set(live.map((m) => m.kind))],
     firstSeen: event.firstSeen,
     lastSeen: event.lastSeen,

@@ -1,4 +1,5 @@
 import type { EdgeEvent } from "./logs/event.js";
+import { MAX_FIELD_BYTES } from "./logs/sql.js";
 import type { OwnershipMap } from "./ownership/ownership.js";
 import { detectCrossTenant } from "./detectors/crossTenant.js";
 import { detectServiceRoleMisuse, type ServiceRoleContext } from "./detectors/serviceRole.js";
@@ -24,19 +25,46 @@ export interface ScanContext extends ServiceRoleContext {
   rpcBurstHits?: number;
 }
 
-// Runs the baseline-free detectors over one poll. Scoring, deduplication across polls and
-// alerting belong to the incident engine.
-export function scan(events: EdgeEvent[], ctx: ScanContext): Finding[] {
-  const findings: Finding[] = [];
-  for (const event of events) {
-    const f = detectCrossTenant(event, ctx.ownership);
-    if (f) findings.push(f);
-  }
-  findings.push(...detectServiceRoleMisuse(events, ctx));
-  findings.push(...detectRpcExposure(events, ctx.anonDefiners ?? new Map(), ctx.authenticatedDefiners ?? new Map(), ctx.rpcBurstHits));
-  findings.push(...detectStorageListing(events, ctx.listableBuckets ?? new Set()));
-  findings.push(...detectExposedReads(events, ctx.anonReadable ?? new Map()));
-  return findings.sort(
-    (a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || b.hits - a.hits,
-  );
+// Query-string characters one poll parses. Far above real traffic; bounds the Worker's CPU time.
+export const MAX_PARSED_CHARS = 8_000_000;
+
+export interface ScanResult {
+  findings: Finding[];
+  // Detectors that could not read every event. The poll records them, so a gap never reads as clean.
+  unassessed: Finding["detector"][];
 }
+
+// Runs the baseline-free detectors over one poll. Scoring, deduplication across polls and
+// alerting belong to the incident engine. One event, or one detector, that fails costs only itself.
+export function scanAll(events: EdgeEvent[], ctx: ScanContext): ScanResult {
+  const findings: Finding[] = [];
+  const unassessed = new Set<Finding["detector"]>();
+  let parsed = 0;
+  for (const event of events) {
+    parsed += event.search.length;
+    // Over the budget, or cut short by the rollup: the filters were not read in full.
+    if (parsed > MAX_PARSED_CHARS || event.search.length >= MAX_FIELD_BYTES.search!) unassessed.add("cross_tenant");
+    if (parsed > MAX_PARSED_CHARS) break;
+    try {
+      const f = detectCrossTenant(event, ctx.ownership);
+      if (f) findings.push(f);
+    } catch {
+      unassessed.add("cross_tenant");
+    }
+  }
+  const run = (detector: Finding["detector"], detect: () => Finding[]) => {
+    try {
+      for (const f of detect()) findings.push(f);
+    } catch {
+      unassessed.add(detector);
+    }
+  };
+  run("service_role_misuse", () => detectServiceRoleMisuse(events, ctx));
+  run("rpc_exposure", () => detectRpcExposure(events, ctx.anonDefiners ?? new Map(), ctx.authenticatedDefiners ?? new Map(), ctx.rpcBurstHits));
+  run("storage_listing", () => detectStorageListing(events, ctx.listableBuckets ?? new Set()));
+  run("exposed_read", () => detectExposedReads(events, ctx.anonReadable ?? new Map()));
+  findings.sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || b.hits - a.hits);
+  return { findings, unassessed: [...unassessed] };
+}
+
+export const scan = (events: EdgeEvent[], ctx: ScanContext): Finding[] => scanAll(events, ctx).findings;

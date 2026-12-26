@@ -34,7 +34,7 @@ const MAX_PATHS = 10_000;
 
 const PROJECT_URL = /\bhttps:\/\/([a-z0-9]{20})\.supabase\.co(?![a-z0-9.-])/g;
 // The same shape as the service_role rule in secrets.ts.
-const JWT = /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,}/g;
+const JWT = /\beyJ[A-Za-z0-9_-]{8,1024}\.eyJ[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{16,1024}/g;
 
 // The Supabase project URLs and anon keys found in one site's client code. Held in memory for the
 // length of one scan; `refs()` and `pairs()` never leave `scanClientCode`.

@@ -170,12 +170,50 @@ export async function failStaleRuns(tx: TenantTx, id: ProjectId, now: Date, olde
   return rows.length;
 }
 
-// End of the last window that was fully assessed. The next poll starts here, so windows never
+// Runs that moved the poll on without a full answer. They are never "ok": the dashboard shows the
+// gap, and the next poll starts after it.
+//   rollup_partial: one minute held more templates than a poll can read; the busiest were assessed.
+//   window_skipped: one minute failed MAX_WINDOW_ATTEMPTS times and was set aside.
+export const ADVANCING_CODES = ["rollup_partial", "window_skipped"] as const;
+
+// How often the window starting at `start` already failed inside Supahound (a crash or a lost
+// worker, not a Supabase error), and the shortest span tried. A later poll retries a shorter window.
+export async function failedAttempts(tx: TenantTx, id: ProjectId, start: Date): Promise<{ count: number; shortestMs: number | null }> {
+  const [r] = await tx.query<{ n: number; ms: string | null }>(
+    `SELECT count(*)::int AS n, min(extract(epoch FROM window_end - window_start) * 1000)::bigint AS ms
+     FROM supahound.poll_runs
+     WHERE tenant_id = $1 AND project_id = $2 AND window_start = $3
+       AND error_code IN ('worker_lost', 'poll_crashed')`,
+    [tx.tenantId, id, start],
+  );
+  return { count: r?.n ?? 0, shortestMs: r?.ms ? Number(r.ms) : null };
+}
+
+// A poll that threw: its run is unable to assess. False when the run was already finished.
+export async function crashPollRun(tx: TenantTx, runId: string): Promise<boolean> {
+  const rows = await tx.query(
+    `UPDATE supahound.poll_runs SET status = 'unable_to_assess', error_code = 'poll_crashed', finished_at = now()
+     WHERE tenant_id = $1 AND id = $2 AND status = 'running' RETURNING id`,
+    [tx.tenantId, runId],
+  );
+  return rows.length === 1;
+}
+
+// Sets a window aside: recorded as a gap the next poll starts after.
+export async function skipWindow(tx: TenantTx, id: ProjectId, window: { start: Date; end: Date }): Promise<void> {
+  await tx.query(
+    `INSERT INTO supahound.poll_runs (tenant_id, project_id, window_start, window_end, status, error_code, finished_at)
+     VALUES ($1, $2, $3, $4, 'unable_to_assess', 'window_skipped', now())`,
+    [tx.tenantId, id, window.start, window.end],
+  );
+}
+
+// End of the last window that was assessed or set aside. The next poll starts here, so windows never
 // overlap (no double counting) and a failed poll's span is covered by the next good one.
 export async function lastAssessedUntil(tx: TenantTx, id: ProjectId): Promise<Date | null> {
   const rows = await tx.query<{ until: Date | null }>(
-    "SELECT max(window_end) AS until FROM supahound.poll_runs WHERE tenant_id = $1 AND project_id = $2 AND status = 'ok'",
-    [tx.tenantId, id],
+    "SELECT max(window_end) AS until FROM supahound.poll_runs WHERE tenant_id = $1 AND project_id = $2 AND (status = 'ok' OR error_code = ANY($3::text[]))",
+    [tx.tenantId, id, [...ADVANCING_CODES]],
   );
   return rows[0]?.until ?? null;
 }
@@ -256,13 +294,18 @@ export async function insertFindings(
   runId: string,
   findings: (Finding & { incidentId: string | null })[],
 ): Promise<void> {
-  for (const f of findings) {
+  // One statement per batch: a busy poll can hold thousands of findings.
+  for (let i = 0; i < findings.length; i += 500) {
     await tx.query(
       `INSERT INTO supahound.findings
          (tenant_id, project_id, poll_run_id, incident_id, detector, severity, actor, signals, evidence, hits, first_seen, last_seen)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-      [tx.tenantId, id, runId, f.incidentId, f.detector, f.severity, f.actor, f.signals, JSON.stringify(f.evidence),
-        f.hits, f.firstSeen, f.lastSeen],
+       SELECT $1, $2, $3, f.incident_id, f.detector, f.severity, f.actor, f.signals, f.evidence, f.hits, f.first_seen, f.last_seen
+       FROM jsonb_to_recordset($4::jsonb) AS f(incident_id uuid, detector text, severity text, actor text, signals text[],
+         evidence jsonb, hits integer, first_seen timestamptz, last_seen timestamptz)`,
+      [tx.tenantId, id, runId, JSON.stringify(findings.slice(i, i + 500).map((f) => ({
+        incident_id: f.incidentId, detector: f.detector, severity: f.severity, actor: f.actor, signals: f.signals,
+        evidence: f.evidence, hits: f.hits, first_seen: f.firstSeen, last_seen: f.lastSeen,
+      })))],
     );
   }
 }
@@ -442,6 +485,10 @@ export const LOG_GAP_WINDOWS = 60;
 // Polls in the newest LOG_GAP_WINDOWS that saw REST traffic with an empty caller field before a
 // check counts as blind (issue #130). One such window is normal: a single call with no user token.
 export const CALLER_BLIND_WINDOWS = 3;
+// Of the newest NOT_ALL_READ_POLLS polls, how many could not run a check on all the traffic they saw
+// before the project says so. Few polls, so it clears within minutes.
+export const NOT_ALL_READ_POLLS = 10;
+export const NOT_ALL_READ_WINDOWS = 3;
 
 function crossTenantCoverage(lastUnassessed: string[] | null, loaded: boolean, empty: boolean): ProjectSummary["crossTenant"] {
   if (lastUnassessed?.includes("cross_tenant")) return "unable_to_assess";
@@ -467,7 +514,7 @@ export async function listProjects(tx: TenantTx): Promise<ProjectSummary[]> {
     rpc_burst_hits: number; role: ProjectRole | null; active_until: Date | null; delete_after: Date | null; had_traffic: boolean;
     created_at: Date; disconnect_reason: MonitoringFacts["disconnectReason"]; pollable: boolean; checked_through: Date | null;
     finished_status: "ok" | "unable_to_assess" | null; finished_error: string | null; finished_at: Date | null; log_quiet: boolean;
-    saw_callers: boolean; blind_cross_tenant: number; blind_service_role: number; posture_loaded_at: Date | null;
+    saw_callers: boolean; blind_cross_tenant: number; blind_service_role: number; not_all_read: MonitoringFacts["notAllRead"]; posture_loaded_at: Date | null;
   }>(
     `SELECT p.id, p.name, p.supabase_ref, p.paused, p.last_polled_at, p.email_alerts, p.rpc_burst_hits, p.active_until, p.delete_after,
             supahound.project_role(p.id) AS role,
@@ -490,6 +537,10 @@ export async function listProjects(tx: TenantTx): Promise<ProjectSummary[]> {
               ORDER BY r.started_at DESC LIMIT 1) AS checked_through,
             finished.status AS finished_status, finished.error_code AS finished_error, finished.finished_at,
             callers.saw_callers, callers.blind_cross_tenant, callers.blind_service_role,
+            ARRAY(SELECT d FROM (SELECT r.templates, r.unassessed_detectors FROM supahound.poll_runs r
+                                 WHERE r.tenant_id = p.tenant_id AND r.project_id = p.id AND r.status = 'ok'
+                                 ORDER BY r.started_at DESC LIMIT ${NOT_ALL_READ_POLLS}) g, unnest(g.unassessed_detectors) d
+                  WHERE g.templates > 0 GROUP BY d HAVING count(*) >= ${NOT_ALL_READ_WINDOWS} ORDER BY d) AS not_all_read,
             (SELECT s.catalog_scanned_at FROM supahound.posture_scans s
               WHERE s.tenant_id = p.tenant_id AND s.project_id = p.id) AS posture_loaded_at
      FROM supahound.projects p
@@ -528,6 +579,7 @@ export async function listProjects(tx: TenantTx): Promise<ProjectSummary[]> {
       quiet: !r.log_quiet ? null : r.had_traffic ? "stopped" : "never",
       ownershipLoaded: r.ownership_loaded,
       callerBlind: callerBlind(r.saw_callers, r.blind_cross_tenant, r.blind_service_role),
+      notAllRead: r.not_all_read,
       postureLoadedAt: r.posture_loaded_at,
     },
   }));
@@ -732,24 +784,29 @@ export async function countConnections(tx: TenantTx): Promise<number> {
 }
 
 // Supabase OAuth state (decision 012). Only the hash is stored; the row is bound to the user and
-// tenant that started the flow, expires after 10 minutes, and is consumed exactly once.
+// tenant that started the flow and to the browser it started in (browserHash: the hash of a value in
+// that browser's cookie), expires after 10 minutes, and is consumed exactly once: consuming it
+// deletes it. A new flow clears the tenant's expired rows, so no verifier outlives its use.
 export async function createOAuthState(
   tx: TenantTx,
-  input: { userId: string; stateHash: string; codeVerifier: string; expiresAt: Date },
+  input: { userId: string; stateHash: string; browserHash: string; codeVerifier: string; expiresAt: Date; now?: Date },
 ): Promise<void> {
+  await tx.query("DELETE FROM supahound.oauth_states WHERE tenant_id = $1 AND (expires_at <= $2 OR used_at IS NOT NULL)", [tx.tenantId, input.now ?? new Date()]);
   await tx.query(
-    `INSERT INTO supahound.oauth_states (tenant_id, user_id, state_hash, code_verifier, expires_at)
-     VALUES ($1, $2, $3, $4, $5)`,
-    [tx.tenantId, input.userId, input.stateHash, input.codeVerifier, input.expiresAt],
+    `INSERT INTO supahound.oauth_states (tenant_id, user_id, state_hash, browser_hash, code_verifier, expires_at)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [tx.tenantId, input.userId, input.stateHash, input.browserHash, input.codeVerifier, input.expiresAt],
   );
 }
 
-export async function consumeOAuthState(tx: TenantTx, userId: string, stateHash: string, now: Date): Promise<string | null> {
+export async function consumeOAuthState(
+  tx: TenantTx, userId: string, stateHash: string, browserHash: string, now: Date,
+): Promise<string | null> {
   const rows = await tx.query<{ code_verifier: string }>(
-    `UPDATE supahound.oauth_states SET used_at = $4
-     WHERE tenant_id = $1 AND state_hash = $2 AND user_id = $3 AND used_at IS NULL AND expires_at > $4
+    `DELETE FROM supahound.oauth_states
+     WHERE tenant_id = $1 AND state_hash = $2 AND user_id = $3 AND browser_hash = $5 AND used_at IS NULL AND expires_at > $4
      RETURNING code_verifier`,
-    [tx.tenantId, stateHash, userId, now],
+    [tx.tenantId, stateHash, userId, now, browserHash],
   );
   return rows[0]?.code_verifier ?? null;
 }

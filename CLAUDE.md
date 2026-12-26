@@ -88,7 +88,7 @@ prints the wrangler output. Prove each new check can fail before you trust it (d
 | `packages/core/src/logs/` | Rollup SQL, Management API logs client, row → `EdgeEvent` |
 | `packages/core/src/postgrest/`, `ownership/`, `network/`, `detectors/` | Detectors 2 and 4 |
 | `packages/core/src/tenancy/scope.ts` | Branded tenant/project/user IDs; every state key includes the tenant |
-| `packages/core/src/db/` | `withTenant`, `withTenantForUser` (the only DB handles) and repositories |
+| `packages/core/src/db/` | `withTenant`, `withTenantForUser`, `withInvite` (the only DB handles; each names its actor, decision 051) and repositories |
 | `packages/core/src/vault/` | Per-tenant sealing of OAuth credentials |
 | `packages/core/src/supabase/` | Supabase OAuth (PKCE, state, exchange) and locked token refresh |
 | `packages/core/src/incidents/` | Incident engine: per actor, 15-minute window |
@@ -127,7 +127,7 @@ Local values go in `.dev.vars` (git-ignored). Hyperdrive local strings:
   agents or query values (PRD, Security of Supahound itself).
 - Field paths change only in `packages/core/src/config/fields.ts`.
 - **Never cross tenant data.** Touch tenant tables only through `withTenant`. Every new table gets
-  `tenant_id`, forced RLS and a `(tenant_id, id)` foreign key; the isolation test fails otherwise.
+  `tenant_id`, forced RLS, a `(tenant_id, id)` foreign key and the `actor_scope_*` policies; the isolation test fails otherwise.
   Key every cache and map by `scopeKey`, never by Supabase ref. Only aggregate patterns may cross
   tenants, never data, under the limits in decision 007.
 - **Every model call uses ZDR.** Only `packages/core/src/explainer/llm.ts` may call a model; ESLint enforces it.
