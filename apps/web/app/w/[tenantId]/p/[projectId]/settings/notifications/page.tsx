@@ -33,7 +33,7 @@ export default async function ProjectNotifications({
   const canEdit = can(d.projectRole, "edit_settings");
   const canBurst = canSetBurst(d.projectRole);
   const query = await searchParams;
-  const saved = query.alerts && query.alerts in ALERT_LEVEL_LABEL ? ALERT_LEVEL_LABEL[query.alerts as keyof typeof ALERT_LEVEL_LABEL] : null;
+  const saved = query.alerts && Object.hasOwn(ALERT_LEVEL_LABEL, query.alerts) ? ALERT_LEVEL_LABEL[query.alerts as keyof typeof ALERT_LEVEL_LABEL] : null;
   const savedBurst = savedBurstFrom(query);
   const error = query.error && Object.hasOwn(ERRORS, query.error) ? ERRORS[query.error] : undefined;
 

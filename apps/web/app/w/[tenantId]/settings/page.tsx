@@ -16,6 +16,7 @@ import { brandFrom } from "../../../../lib/brand";
 import { canClose, canDisconnect, closedPath, disconnectedNotice, MESSAGES, ymd } from "../../../../lib/dataControls";
 import { withPool } from "../../../../lib/db";
 import { windowPhrase } from "../../../../lib/history";
+import { messageFor } from "../../../../lib/security";
 import { securityLogPath } from "../../../../lib/securityLog";
 import { requireUser } from "../../../../lib/supabase";
 import { reopenAction } from "../closed/actions";
@@ -50,7 +51,8 @@ export default async function WorkspaceSettings({
       const [t] = await tx.query<{ name: string }>("SELECT name FROM supahound.tenants WHERE id = $1", [tenant]);
       return {
         closed: false as const, role, access, closure, name: t!.name, paying: payingAccount(billing), window: historyWindowFor(billing),
-        connections: await listConnectionsWithProjects(tx),
+        // Owners and admins manage connections; a member sees their projects only.
+        connections: canDisconnect(role) ? await listConnectionsWithProjects(tx) : [],
         projects: access === "blocked" ? [] : await listProjects(tx),
         tiers: access === "blocked" ? [] : await projectTiers(tx),
       };
@@ -62,7 +64,7 @@ export default async function WorkspaceSettings({
   if (data.closed) redirect(closedPath(tenant));
 
   const query = await searchParams;
-  const error = query.error ? MESSAGES[query.error] : undefined;
+  const error = messageFor(MESSAGES, query.error);
   const done = disconnectedNotice(query.disconnected, query.removed);
   const support = brandFrom(env).supportEmail;
   const owner = canClose(data.role);
@@ -75,15 +77,17 @@ export default async function WorkspaceSettings({
       {done && <Notice tone="ok">{done}</Notice>}
       {query.closing && data.closure && <Notice tone="ok">Workspace closing. It works until {ymd(data.closure.accessEndsAt)}.</Notice>}
 
-      <Connections
-        tenant={tenant}
-        connections={data.connections}
-        canDisconnect={canDisconnect(data.role)}
-        confirming={query.disconnect}
-        back="settings"
-        paying={data.paying}
-        canReconnect={data.access !== "blocked" && !data.closure}
-      />
+      {canDisconnect(data.role) && (
+        <Connections
+          tenant={tenant}
+          connections={data.connections}
+          canDisconnect
+          confirming={query.disconnect}
+          back="settings"
+          paying={data.paying}
+          canReconnect={data.access !== "blocked" && !data.closure}
+        />
+      )}
 
       {owner && (
         <section aria-labelledby="security-heading" className="mb-10">

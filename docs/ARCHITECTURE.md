@@ -85,10 +85,16 @@ by path, such as `@supahound/core/db/repo`. No build step sits between them.
    public (`public_tables`, decision 045) are dropped from that list, so their reads are never fetched;
    a mark or unmark takes effect from the next poll.
    The rollup keeps the busiest `ROLLUP_LIMIT` (5000) templates and the poller asks for one more. A
-   full answer has dropped its quietest templates, so the poller halves the window, keeping its start,
-   and asks again (at most `MAX_ROLLUP_QUERIES`, 4, queries a poll). The run then covers that shorter
-   window and the next poll continues from its end. If no half fits, or one minute alone is full, the
-   run is `unable_to_assess` with `rollup_saturated` (issue #129).
+   full answer has dropped templates: anon ones first, then signed-in, then service-role. When only
+   anon rows could be missing, the run is `ok` and lists the three anon detectors as unassessed.
+   Otherwise the poller shortens the window, keeping its start, and asks again (at most
+   `MAX_ROLLUP_QUERIES`, 4, queries a poll; the last asks for one minute). The run then covers that
+   window and the next poll continues from its end. If one minute alone is full, its findings are
+   saved, the run is `unable_to_assess` with `rollup_partial`, and the next poll goes on (issue #129,
+   decision 051). Free-text fields are cut at `MAX_FIELD_BYTES`; a cut query string marks
+   `cross_tenant` unassessed.
+   A window whose poll crashes is recorded (`poll_crashed`) and tried again shorter; a single minute
+   that crashed `MAX_WINDOW_ATTEMPTS` times is recorded as `window_skipped` and the poll goes on.
    Anon calls to `/rest/v1/rpc/<fn>` are kept too, for the functions the stored posture shows as
    SECURITY DEFINER and anon-executable (at most 200 plain identifiers, issue #131), on the same
    next-poll basis. Anon calls to Storage's list endpoint (`/storage/v1/object/list/`, one fixed
@@ -210,7 +216,7 @@ Decision 004. Six layers, each tested:
 | Layer | Where | Test |
 | --- | --- | --- |
 | Forced RLS on every table, keyed by `app.tenant_id` | `supabase/migrations/` | `core/test/db/isolation.test.ts` |
-| `withTenant` / `withTenantForUser` are the only DB handles | `core/src/db/tenant.ts`, `user.ts` | `isolation`, `users` |
+| `withTenant` / `withTenantForUser` / `withInvite` are the only DB handles; each names its actor, and a transaction without one sees nothing (decision 051) | `core/src/db/tenant.ts`, `user.ts`, migrations | `isolation`, `users`, `roleWrites` |
 | Composite `(tenant_id, id)` foreign keys | migrations | `isolation` (mutation checks) |
 | Per-tenant token keys: AES-256-GCM, HKDF, AAD bound to tenant + connection | `core/src/vault/` | `vault.test.ts`, `poller.test.ts` |
 | In-memory state keyed by `scopeKey`, never by Supabase ref | `core/src/tenancy/scope.ts` | `scope.test.ts` |
@@ -222,7 +228,8 @@ non-member gets the same 404 as a missing workspace (E2E UAT-W7). An eighth work
 project, and refuses settings and people writes the role does not allow (`people.test.ts`, UAT-W26).
 Data controls (decision 037) add restrictive policies too: only a workspace owner closes or reopens,
 only owners and admins change or delete a connection, and no transaction deletes a tenant row
-(`dataControls.test.ts`). A purge is checked against every tenant table in the catalog: the other
+(`dataControls.test.ts`). Decision 051 does the same for memberships, billing, connections, projects
+and scan domains, and lets only the system write detection data (`roleWrites.test.ts`). A purge is checked against every tenant table in the catalog: the other
 tenant's row counts stay the same.
 
 ## Security of the monitor
@@ -285,9 +292,10 @@ Objects are keyed `logs/YYYY/MM/DD/HH/<ms>-<uuid>.ndjson` (UTC). Self-hosters ma
 | `heartbeat` | poller and web (cron) | `status`, `sent`, `failed` | The staff heartbeat found a problem: email sent or throttled |
 | `heartbeat_crashed` | poller and web (cron) | none | The heartbeat check threw |
 | `poll_done` | poller (queue) | `project_id`, `status` | A project poll finished |
-| `poll_crashed` | poller (queue) | `project_id` | A poll threw; the message is retried |
+| `poll_crashed` | poller (queue) | `project_id` | A poll threw; its window is tried again |
+| `poll_window_skipped` | poller (queue) | `project_id` | One minute crashed every try and was set aside |
 | `poll_message_invalid` | poller (queue) | none | A malformed queue message was dropped |
-| `rollup_saturated` | poller (queue) | `project_id`, `templates` | The rollup hit its row limit in every window |
+| `rollup_saturated` | poller (queue) | `project_id`, `templates` | One minute alone hit the rollup's row limit |
 | `posture_scan_crashed` | poller (queue) | `project_id` | The posture scan threw; the poll goes on |
 | `alert_email_crashed` | poller (queue) | `project_id` | Sending incident alert emails threw |
 | `usage_counted` | poller (queue) | `tenant_id`, `counted`, `failed` | Daily usage count of one workspace |
@@ -325,7 +333,7 @@ All tables live in schema `supahound` and carry `tenant_id`.
 | `incidents` | Grouped findings per actor; severity, hits, summary and its source |
 | `service_role_networks` | Learned server ASNs per project (decision 003) |
 | `service_role_network_names` | Learned server network names per project, for logs without an ASN; seeded on its own (decision 050) |
-| `oauth_states` | Hashed OAuth state + PKCE verifier, 10-minute TTL, single use |
+| `oauth_states` | Hashed OAuth state and browser value + PKCE verifier, 10-minute TTL, deleted on use |
 | `posture_scans` | One per project: Scan now request, last attempt, status and time per source (decision 038) |
 | `posture_findings` | Latest posture findings per source: check, severity, object, structured evidence |
 | `scan_domains`, `scan_authorizations`, `scans`, `scan_findings`, `scan_jobs` | Scan funnel: verified domains, accepted scope, scan runs, findings, the queue (decision 016) |

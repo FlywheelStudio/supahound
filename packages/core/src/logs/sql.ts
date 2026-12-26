@@ -16,6 +16,19 @@ function attr(field: EdgeField): string {
   return `log_attributes[${quote(EDGE_FIELDS[field].key)}]`;
 }
 
+// Free-text fields are cut to this many bytes inside ClickHouse, so one poll's answer has a bounded
+// size. Real values are far shorter.
+export const MAX_FIELD_BYTES: Partial<Record<EdgeField, number>> = {
+  search: 8192, path: 1024, userAgent: 512, clientInfo: 256, asOrganization: 256, jwtSubject: 512, contentRange: 128,
+};
+
+function selected(field: EdgeField): string {
+  const max = MAX_FIELD_BYTES[field];
+  // No detector reads an anon call's query string, so it never splits a template.
+  if (field === "search") return `if(${roleIs("anon")}, '', substring(${attr(field)}, 1, ${max}))`;
+  return max === undefined ? attr(field) : `substring(${attr(field)}, 1, ${max})`;
+}
+
 // Issue #154: the key kind, worked out inside ClickHouse from a key-prefix field. The prefix holds
 // key material after the type marker, so it is only ever read here, inside startsWith, and never
 // selected or grouped on: only the enum leaves Supabase.
@@ -87,6 +100,12 @@ function anonRpcBranch(functions: string[]): string {
 // for every bucket, so the branch never grows; the detector names only the buckets posture knows.
 export const STORAGE_LIST_PREFIX = "/storage/v1/object/list/";
 
+// 0: service role, 1: signed in, 2: anon. Reads the selected columns by name, as effectiveRole does.
+const CALLER_RANK = `multiIf(
+  jwtRole = 'service_role' OR apiKeyRole = 'service_role' OR apiKeyKind = 'secret', 0,
+  jwtRole = 'anon' OR (jwtRole = '' AND (apiKeyRole = 'anon' OR (apiKeyRole = '' AND apiKeyKind = 'publishable'))), 2,
+  1)`;
+
 // Rolls identical requests up inside ClickHouse so a poll returns templates, not raw rows.
 // Only these kinds of traffic can trip the baseline-free detectors, so everything else is
 // filtered out before it leaves Supabase: PostgREST calls that carry a user subject (signed-in
@@ -96,11 +115,13 @@ export const STORAGE_LIST_PREFIX = "/storage/v1/object/list/";
 // and anon-executable (`anonRpcFunctions`, #131), and anon calls to Storage's list endpoint (#157).
 // Service role and anon include the new sb_secret_ and sb_publishable_ keys (#154): the rollup
 // selects their key kinds, never their prefixes.
+// When the answer is full, the last rows are the ones dropped: anon traffic, which anyone can send,
+// sorts after signed-in traffic, and that after service-role traffic. Within each, busiest first.
 export function edgeRollupSql(options: { limit?: number; env?: EnvVars; anonReadTables?: Iterable<string>; anonRpcFunctions?: Iterable<string> } = {}): string {
   const limit = options.limit ?? ROLLUP_LIMIT;
   const fields = Object.keys(EDGE_FIELDS) as EdgeField[];
   const columns = [
-    ...fields.map((f) => `  ${attr(f)} AS ${f}`),
+    ...fields.map((f) => `  ${selected(f)} AS ${f}`),
     ...KIND_COLUMNS.map((k) => `  ${keyKindSql(k)} AS ${k}`),
   ].join(",\n");
   const rpcBranch = anonRpcBranch(anonRpcFunctions(options.anonRpcFunctions ?? []));
@@ -125,7 +146,7 @@ WHERE ${sourceColumn(options.env)} = 'edge_logs'
     OR ${serviceRole()}${anonBranch}${rpcBranch}${storageBranch}
   )
 GROUP BY ${[...fields, ...KIND_COLUMNS].join(", ")}
-ORDER BY hits DESC
+ORDER BY ${CALLER_RANK}, hits DESC
 LIMIT ${Math.trunc(limit)}`;
 }
 

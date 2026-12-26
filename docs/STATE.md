@@ -1,6 +1,6 @@
 # State
 
-Updated 2026-11-24 (release #188 live on app.supahound.com: #181, #184 and #185). The backlog lives in [GitHub issues](https://github.com/FlywheelStudio/supahound/issues),
+Updated 2026-12-24 (security review follow-ups built; last release #188 live on app.supahound.com: #181, #184 and #185). The backlog lives in [GitHub issues](https://github.com/FlywheelStudio/supahound/issues),
 grouped by [milestone](https://github.com/FlywheelStudio/supahound/milestones) (decision 019).
 This file tracks only what is in progress and what is done.
 
@@ -16,6 +16,7 @@ This file tracks only what is in progress and what is done.
 | Billing: validated card, 7-day trial, per-project tiers (Starter $19.99, Pro $99 with SMS, Enterprise) | #25 | **Live** on app.supahound.com since 2026-11-11 with live Stripe (deployed from `develop` @ 9bfed15); site repriced (supahound-site #2). Staff exemption (#94, decision 029) built; production migration, config and deploy wait for Erik | Feature doc after the first real customer flow; SMS provider (#32) | [wip/billing.md](wip/billing.md) |
 | Web app: auth, onboarding, dashboard | #9 | Sign-in, workspace, overview, OAuth connect built; E2E in CI; project picker shipped; ownership refresh (#10) next | Supahound's Supabase project, OAuth app, email domain | [wip/web-app.md](wip/web-app.md) |
 | Self-monitoring and hardening | #127, #133, #141, #143 | 2026-11-22: CodeQL and dependency review; actions pinned by SHA, zizmor, OSV, Scorecard; security headers with a nonce CSP; poller heartbeat to staff and a customer log-gap status; a daily Claude scheduled task reads Supahound's own logs, advisors and repo. **Live** 2026-11-22 (release #176): heartbeat on both Workers (address set as a Worker secret), the web Worker's heartbeat cron, and 90-day log retention in R2 through `supahound-log-sink` (decision 047) | Supabase connector on the scheduled task; secret scanning push protection | [ARCHITECTURE.md](ARCHITECTURE.md), [WORKFLOW.md](WORKFLOW.md) |
+| Security review follow-ups: explicit actor, role-gated writes, bounded polls, invite limits, sign-in confirm page, cookie flags | #203–#209 | Built 2026-12-24; not deployed | Erik approves three production migrations, in the order in decision 051; a live `pnpm scan --project` run checks the new rollup SQL first | [decisions/051](decisions/051-explicit-actor-and-role-gated-writes.md) |
 
 ## Completed
 

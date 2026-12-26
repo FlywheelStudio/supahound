@@ -61,6 +61,19 @@ describe("the workspace standing (decision 041)", () => {
     expect(currentSubFor("p1", subs)!.subscriptionId).toBe("sub_new");
     expect(currentSubFor("p9", subs)).toBeNull();
   });
+
+  it("counts a failed charge of a project that is being removed, until Stripe ends it", () => {
+    const subs = (status: BillingStatus) => [sub({ subscriptionId: "sub_1", projectId: "p1", status: "active" }), sub({ subscriptionId: "sub_2", projectId: "removing", status })];
+    expect(workspaceStanding([{ id: "p1" }], subs("past_due"))).toBe("past_due");
+    expect(workspaceStanding([{ id: "p1" }], subs("unpaid"))).toBe("unpaid");
+    expect(workspaceStanding([{ id: "p1" }], subs("canceled"))).toBe("active");
+  });
+
+  it("an open first payment has grace for a new project, not after an earlier subscription ended", () => {
+    const open = sub({ subscriptionId: "sub_2", projectId: "p1", status: "incomplete" });
+    expect(workspaceStanding([{ id: "p1" }], [open])).toBe("incomplete");
+    expect(workspaceStanding([{ id: "p1" }], [sub({ subscriptionId: "sub_1", projectId: "p1", status: "canceled" }), open])).toBe("incomplete_expired");
+  });
 });
 
 describe("reconcile: Stripe follows the watched projects (decision 041)", () => {
@@ -187,7 +200,6 @@ describe("removal dates (decision 042)", () => {
   it("keeps a paid project active until its period end, and deletes it 7 days later", () => {
     expect(REMOVAL_GRACE_DAYS).toBe(7);
     expect(removalDates(sub({ subscriptionId: "sub_1", currentPeriodEnd: at(20) }), NOW)).toEqual({ activeUntil: at(20), deleteAfter: at(27) });
-    expect(removalActiveUntil(sub({ subscriptionId: "sub_1", status: "past_due", currentPeriodEnd: at(3) }), NOW)).toEqual(at(3));
   });
 
   it("uses the trial end during the trial", () => {
@@ -197,7 +209,7 @@ describe("removal dates (decision 042)", () => {
 
   it("stops at once with no subscription, an ended or blocked one, or a period end in the past", () => {
     expect(removalDates(null, NOW)).toEqual({ activeUntil: NOW, deleteAfter: at(7) });
-    for (const status of ["canceled", "unpaid", "incomplete", "incomplete_expired", "paused"] as BillingStatus[]) {
+    for (const status of ["canceled", "unpaid", "past_due", "incomplete", "incomplete_expired", "paused"] as BillingStatus[]) {
       expect(removalActiveUntil(sub({ subscriptionId: "sub_1", status, currentPeriodEnd: at(20) }), NOW), status).toEqual(NOW);
     }
     expect(removalActiveUntil(sub({ subscriptionId: "sub_1", currentPeriodEnd: at(-1) }), NOW)).toEqual(NOW);
