@@ -43,7 +43,7 @@ jobs:
           SIGNATURES_BRANCH: cla-signatures
           SIGNATURES_PATH: signatures/cla.json
           DOCUMENT_URL: https://github.com/FlywheelStudio/supahound/blob/develop/CLA.md
-          ALLOWLIST: erikgoins,dependabot[bot],claude[bot],github-actions[bot]
+          ALLOWLIST: erikgoins,dependabot[bot],claude,claude[bot],github-actions[bot]
         with:
           script: |
             const { owner, repo } = context.repo;
