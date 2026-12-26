@@ -263,9 +263,9 @@ describe.skipIf(pgInfo === null)("people and roles per project", () => {
   });
 
   describe("invites", () => {
-    async function invite(email: string, role: people.ProjectRole, project: ProjectId = p1, t: TenantId = A, by: UserId = u.owner) {
+    async function invite(email: string, role: people.ProjectRole, project: ProjectId = p1, t: TenantId = A, by: UserId = u.owner, now = NOW) {
       const token = people.newInviteToken(t);
-      const result = await as(by, t, (tx) => people.createInvite(tx, { project, email, role, invitedBy: by, tokenHash: people.inviteTokenHash(token), now: NOW }));
+      const result = await as(by, t, (tx) => people.createInvite(tx, { project, email, role, invitedBy: by, tokenHash: people.inviteTokenHash(token), now }));
       return { token, result };
     }
     const accept = (token: string, who: UserId, email: string | null, now = NOW) => people.acceptInvite(db.app, { token, user: who, email, now });
@@ -323,7 +323,9 @@ describe.skipIf(pgInfo === null)("people and roles per project", () => {
 
     it("renews: a second invite to the same address or a resend kills the old link", async () => {
       const first = await invite("again@new.test", "viewer");
-      const second = await invite("again@new.test", "editor");
+      expect((await invite("again@new.test", "editor")).result).toBe("cooldown");
+      const minute = new Date(NOW.getTime() + 61_000);
+      const second = await invite("again@new.test", "editor", p1, A, u.owner, minute);
       expect(second.result).toBe("renewed");
       expect(await as(u.admin, A, (tx) => people.openInviteFor(tx, p1, "AGAIN@new.test"))).toMatchObject({ email: "again@new.test", role: "editor" });
       expect(await as(u.admin, A, (tx) => people.openInviteFor(tx, p2, "again@new.test"))).toBeNull();
@@ -331,12 +333,71 @@ describe.skipIf(pgInfo === null)("people and roles per project", () => {
       const [row] = (await db.admin.query("SELECT id FROM supahound.project_invites WHERE email = 'again@new.test' AND accepted_at IS NULL")).rows;
       // A resend within a minute is refused; after it, a new token replaces the old one.
       const t3 = people.newInviteToken(A);
-      expect(await as(u.owner, A, (tx) => people.renewInvite(tx, { project: p1, inviteId: row.id, tokenHash: people.inviteTokenHash(t3), now: NOW }))).toBe("cooldown");
-      const later = new Date(NOW.getTime() + 61_000);
+      expect(await as(u.owner, A, (tx) => people.renewInvite(tx, { project: p1, inviteId: row.id, tokenHash: people.inviteTokenHash(t3), now: minute }))).toBe("cooldown");
+      const later = new Date(NOW.getTime() + 122_000);
       expect(await as(u.owner, A, (tx) => people.renewInvite(tx, { project: p1, inviteId: row.id, tokenHash: people.inviteTokenHash(t3), now: later })))
         .toEqual({ id: row.id, email: "again@new.test", role: "editor" });
       expect(await accept(second.token, user(), "again@new.test")).toEqual({ status: "invalid" });
       expect((await accept(t3, user(), "again@new.test", later)).status).toBe("accepted");
+    });
+
+    describe("limits and withdrawn rights", () => {
+      const open = async (t: TenantId) => (await db.admin.query(
+        "SELECT email FROM supahound.project_invites WHERE tenant_id = $1 AND accepted_at IS NULL AND canceled_at IS NULL ORDER BY 1", [t])).rows.map((r) => r.email);
+      async function space() {
+        const owner = user();
+        const t = await createWorkspace(db.app, owner, "Invites");
+        return { owner, t, p: await addProject(t, "App", randomUUID().replace(/-/g, "").slice(0, 20)) };
+      }
+
+      it("caps the sends of one invite, a project's open invites and a day's new ones", async () => {
+        const { owner, t, p } = await space();
+        const at = (i: number) => new Date(NOW.getTime() + i * 61_000);
+        for (let i = 0; i < people.MAX_SENDS_PER_INVITE; i++) {
+          expect((await invite("one@new.test", "viewer", p, t, owner, at(i))).result).toBe(i === 0 ? "created" : "renewed");
+        }
+        expect((await invite("one@new.test", "viewer", p, t, owner, at(20))).result).toBe("limit");
+        const [row] = (await db.admin.query("SELECT id FROM supahound.project_invites WHERE tenant_id = $1", [t])).rows;
+        const resend = (now: Date) => as(owner, t, (tx) => people.renewInvite(tx, { project: p, inviteId: row.id, tokenHash: "c".repeat(64), now }));
+        expect(await resend(at(20))).toBe("limit");
+
+        for (let i = 1; i < people.MAX_OPEN_INVITES; i++) expect((await invite(`p${i}@new.test`, "viewer", p, t, owner)).result).toBe("created");
+        expect((await invite("over@new.test", "viewer", p, t, owner)).result).toBe("limit");
+        // Canceling frees the project's list, not the day's count.
+        await db.admin.query("UPDATE supahound.project_invites SET canceled_at = now() WHERE tenant_id = $1", [t]);
+        expect((await invite("over@new.test", "viewer", p, t, owner)).result).toBe("limit");
+        expect((await invite("p1@new.test", "viewer", p, t, owner)).result).toBe("cooldown");
+        expect((await invite("over@new.test", "viewer", p, t, owner, new Date(NOW.getTime() + 25 * 3_600_000))).result).toBe("created");
+      });
+
+      it("cancels the invites a removed or lowered person sent", async () => {
+        const { owner, t, p } = await space();
+        const helper = user();
+        await addMember(t, helper, "member");
+        await grant(t, p, helper, "owner");
+        await invite("own@new.test", "owner", p, t, helper);
+        await invite("view@new.test", "viewer", p, t, helper);
+        await invite("mine@new.test", "viewer", p, t, owner);
+        await as(owner, t, (tx) => people.setPersonRole(tx, p, helper, "admin"));
+        expect(await open(t)).toEqual(["mine@new.test", "view@new.test"]);
+        await as(owner, t, (tx) => people.removePerson(tx, p, helper));
+        expect(await open(t)).toEqual(["mine@new.test"]);
+      });
+
+      it("refuses an invite whose sender could no longer send it, or whose workspace is closing", async () => {
+        const { owner, t, p } = await space();
+        const helper = user();
+        await addMember(t, helper, "admin");
+        const a = await invite("a@new.test", "viewer", p, t, helper);
+        const b = await invite("b@new.test", "viewer", p, t, owner);
+        await db.admin.query("UPDATE supahound.memberships SET role = 'member' WHERE tenant_id = $1 AND user_id = $2", [t, helper]);
+        expect(await accept(a.token, user(), "a@new.test")).toEqual({ status: "canceled" });
+        await db.admin.query(
+          "INSERT INTO supahound.account_closures (tenant_id, closed_at, closed_by, access_ends_at, purge_after) VALUES ($1, now(), $2, now(), now() + interval '30 days')", [t, owner]);
+        expect((await people.previewInvite(db.app, b.token, NOW))?.state).toBe("canceled");
+        expect(await accept(b.token, user(), "b@new.test")).toEqual({ status: "canceled" });
+        expect((await invite("c@new.test", "viewer", p, t, owner)).result).toBe("closed");
+      });
     });
 
     it("refuses to invite someone who already has a role on the project, and a malformed address", async () => {

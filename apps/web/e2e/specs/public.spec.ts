@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openSignInLink } from "../support/session";
 
 // Signed-out behaviour of the built Worker. These checks were manual steps in the web-app WIP
 // doc's verification log; they now run on every PR.
@@ -96,6 +97,14 @@ test.describe("signed out", () => {
     expect(res.status()).toBe(403);
   });
 
+  test("no path takes a post from another site, build files included", async ({ request }) => {
+    const post = async (path: string) => (await request.post(path, { headers: { origin: "https://other.example" } })).status();
+    expect(await post("/_next/image")).toBe(403);
+    expect(await post("/favicon.ico")).toBe(403);
+    // The static host answers for build files, before the app: there is nothing to post to.
+    expect(await post("/_next/static/x.js")).toBe(404);
+  });
+
   test("the Send Email Hook rejects an unsigned call", async ({ request }) => {
     const res = await request.post("/api/auth/send-email-hook", {
       data: { user: { email: "a@b.co" }, email_data: { token_hash: "x", email_action_type: "magiclink" } },
@@ -104,7 +113,7 @@ test.describe("signed out", () => {
   });
 
   test("a bad sign-in link lands on /login with an error", async ({ page }) => {
-    await page.goto("/auth/confirm?token_hash=not-a-real-hash&type=magiclink");
+    await openSignInLink(page, { tokenHash: "not-a-real-hash", type: "magiclink" });
     await expect(page).toHaveURL(/\/login\?error=link$/);
     await expect(page.getByRole("alert")).toHaveText("That sign-in link is invalid or expired. Ask for a new one.");
   });

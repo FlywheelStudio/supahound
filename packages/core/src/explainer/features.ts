@@ -1,4 +1,5 @@
 import { safeIdentifier, type Finding, type Severity } from "../detectors/finding.js";
+import { KNOWN_SDKS } from "../network/classify.js";
 import { INCIDENT_WINDOW_MINUTES, type Incident } from "../incidents/incident.js";
 
 // The only data a model ever sees: one incident of one tenant, reduced to enums, counts, ASNs
@@ -102,16 +103,17 @@ const RPC_METHODS = new Set(["GET", "HEAD", "POST", "mixed"]);
 // A posture check name: a catalog check or an Advisor lint, both plain snake_case.
 const check = (v: unknown): string | null => (typeof v === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(v) ? v : null);
 
-const pick = (set: Set<string>, v: unknown): string | null => (typeof v === "string" && set.has(v) ? v : null);
+const pick = (set: ReadonlySet<string>, v: unknown): string | null => (typeof v === "string" && set.has(v) ? v : null);
 const count = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
 const ident = (v: unknown): string | null => safeIdentifier(typeof v === "string" ? v : null);
-const sdk = (v: unknown): string | null => (typeof v === "string" && /^[a-z][a-z0-9-]{0,40}$/.test(v) ? v : null);
 
 function uniq<T>(values: (T | null)[]): T[] {
   return [...new Set(values.filter((v): v is T => v !== null))].sort();
 }
 
-export function buildFeatures(incident: Incident, findings: Finding[]): IncidentFeatures {
+// knownTables: the tables Supahound read from the project's schema (ownership and posture). A
+// service-key finding takes its table from the request path, so only a known one is passed on.
+export function buildFeatures(incident: Incident, findings: Finding[], knownTables: ReadonlySet<string> = new Set()): IncidentFeatures {
   const cross = findings.filter((f) => f.detector === "cross_tenant");
   const service = findings.filter((f) => f.detector === "service_role_misuse");
   const rpc = findings.filter((f) => f.detector === "rpc_exposure");
@@ -149,11 +151,11 @@ export function buildFeatures(incident: Incident, findings: Finding[]): Incident
   if (service.length > 0) {
     features.serviceRole = {
       callerClasses: uniq(service.map((f) => pick(CALLER_CLASSES, f.evidence.callerClass))),
-      sdks: uniq(service.map((f) => sdk(f.evidence.sdk))),
+      sdks: uniq(service.map((f) => pick(KNOWN_SDKS, f.evidence.sdk))),
       networkTypes: uniq(service.map((f) => pick(NETWORK_TYPES, f.evidence.networkType))),
       asns: uniq(service.map((f) => count(f.evidence.asn))),
       declaredNetwork: service.some((f) => f.evidence.expectedNetwork === true),
-      tables: uniq(service.map((f) => ident(f.evidence.table))),
+      tables: uniq(service.map((f) => pick(knownTables, ident(f.evidence.table)))),
     };
   }
   if (rpc.length > 0) {

@@ -1,4 +1,4 @@
-import { PROJECT_ROLES, type ProjectRole } from "@supahound/core/db/people";
+import { PROJECT_ROLES, type CreateInviteResult, type ProjectRole } from "@supahound/core/db/people";
 import { projectId, tenantId } from "@supahound/core/tenancy/scope";
 import { describe, expect, it } from "vitest";
 import { renderInviteEmail } from "../lib/email/invite";
@@ -88,7 +88,7 @@ describe("paths", () => {
 });
 
 describe("handleInvite", () => {
-  function deps(actor: ProjectRole | null, result: "created" | "renewed" | "member" | "invalid" = "created", sendFails = false) {
+  function deps(actor: ProjectRole | null, result: CreateInviteResult = "created", sendFails = false) {
     const saved: string[] = [];
     const sent: string[] = [];
     const d: InviteDeps = {
@@ -136,6 +136,12 @@ describe("handleInvite", () => {
     expect(x.sent).toEqual([]);
   });
 
+  it.each(["cooldown", "limit", "closed"] as const)("sends no email when saving says %s", async (result) => {
+    const x = deps("owner", result);
+    expect(await handleInvite(T, P, "ana@example.com", "viewer", x.d)).toBe(`${PEOPLE}?error=${result}`);
+    expect(x.sent).toEqual([]);
+  });
+
   it("reports a renewal, and a failed send without losing the saved invite", async () => {
     expect(await handleInvite(T, P, "ana@example.com", "viewer", deps("owner", "renewed").d)).toBe(`${PEOPLE}?done=renewed`);
     const x = deps("owner", "created", true);
@@ -149,11 +155,17 @@ describe("the invite email", () => {
 
   it("names the project, the role, the inviter and the expiry, with our link only", () => {
     const e = renderInviteEmail({ ...base, projectName: "Shop" });
-    expect(e.subject).toBe("Join Shop on Supahound");
-    expect(e.text).toContain("boss@example.com invited you to the project Shop on Supahound, as Editor.");
+    expect(e.subject).toBe("You are invited to a project on Supahound");
+    expect(e.text).toContain('boss@example.com invited you to the project "Shop" on Supahound, as Editor.');
     expect(e.text).toContain("https://app.example/invite?token=t");
     expect(e.text).toContain("expires in 7 days");
     expect(e.html.match(/href="/g)).toHaveLength(1);
+  });
+
+  it("takes links out of the project name and keeps the name out of the subject", () => {
+    const e = renderInviteEmail({ ...base, projectName: "Prize https://other.example/x now" });
+    expect(e.subject).not.toContain("Prize");
+    expect(`${e.text}${e.html}`).not.toContain("other.example");
   });
 
   it("escapes HTML and strips line breaks from the project name", () => {
@@ -167,6 +179,6 @@ describe("the invite email", () => {
   it("caps a very long project name", () => {
     const e = renderInviteEmail({ ...base, projectName: "x".repeat(500), inviterEmail: null });
     expect(e.subject.length).toBeLessThanOrEqual(160);
-    expect(e.text).toMatch(/^You are invited to the project x+…/);
+    expect(e.text).toMatch(/^You are invited to the project "x+…"/);
   });
 });

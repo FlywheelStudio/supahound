@@ -462,8 +462,10 @@ describe.skipIf(pgInfo === null)("UAT: detection", () => {
   it("UAT-D11 a minute with more traffic than one poll can read is 'unable to assess', never an all-clear", async () => {
     const s = await watchProject("Flooded app");
     logs = inWindow([scrape(at(-140), "1"), ...busyMinute(at(-400))]);
-    expect(await poll(s, T0)).toEqual({ status: "unable_to_assess", errorCode: "rollup_saturated" });
+    expect(await poll(s, T0)).toEqual({ status: "unable_to_assess", errorCode: "rollup_partial" });
     expect((await projects(s))[0]!.lastRunStatus).toBe("unable_to_assess");
+    // The next poll starts after the full minute and finds the probe there.
+    expect(await poll(s, at(60))).toMatchObject({ status: "ok", findings: 1, notified: 1 });
   });
 
   it("UAT-D15 a table marked intentionally public is not watched and raises nothing; unmarking restores the alert", async () => {
