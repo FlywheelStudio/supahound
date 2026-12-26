@@ -3,6 +3,7 @@ import { MISMATCH_KINDS, type MismatchKind } from "./crossTenant.js";
 import { EXPOSED_READ_SIGNALS, type ExposedReadSignal } from "./exposedRead.js";
 import { RPC_EXPOSURE_SIGNALS, type RpcExposureSignal } from "./rpcExposure.js";
 import type { Finding } from "./finding.js";
+import { READ_VOLUME_SIGNALS, type ReadVolumeSignal } from "./readVolume.js";
 import { SERVICE_ROLE_SIGNALS, type ServiceRoleSignal } from "./serviceRole.js";
 import { STORAGE_LISTING_SIGNALS, type StorageListingSignal } from "./storageListing.js";
 
@@ -70,6 +71,7 @@ export interface DetectorSignals {
   exposed_read: ExposedReadSignal;
   rpc_exposure: RpcExposureSignal;
   storage_listing: StorageListingSignal;
+  read_volume: ReadVolumeSignal;
 }
 
 export const DETECTOR_SIGNALS: { readonly [D in Detector]: readonly DetectorSignals[D][] } = {
@@ -78,6 +80,7 @@ export const DETECTOR_SIGNALS: { readonly [D in Detector]: readonly DetectorSign
   exposed_read: EXPOSED_READ_SIGNALS,
   rpc_exposure: RPC_EXPOSURE_SIGNALS,
   storage_listing: STORAGE_LISTING_SIGNALS,
+  read_volume: READ_VOLUME_SIGNALS,
 };
 
 const RULES = {
@@ -264,6 +267,33 @@ const RULES = {
       owaspApi: ["API8:2023", "API4:2023"],
       confidence: "medium",
       falsePositives: "A busy signed-out page that lists a bucket on every view.",
+    },
+  },
+  // Detector 14: one caller reads far more rows in an hour than the project normally serves.
+  read_volume: {
+    large_read: {
+      id: "SH-D14-001",
+      title: "One caller read a very large number of rows in an hour",
+      attack: ["T1078", "T1213"],
+      owaspApi: ["API4:2023"],
+      confidence: "medium",
+      falsePositives: "A backup, export or sync job in the project's first 3 days, before its normal level is known.",
+    },
+    unusual_read: {
+      id: "SH-D14-002",
+      title: "One caller read far more rows in an hour than the project normally serves",
+      attack: ["T1078", "T1213"],
+      owaspApi: ["API4:2023"],
+      confidence: "medium",
+      falsePositives: "A one-off migration or export, or a new job until it has run on 3 days.",
+    },
+    mass_read: {
+      id: "SH-D14-003",
+      title: "One caller read ten times its hourly row limit or more",
+      attack: ["T1078", "T1213"],
+      owaspApi: ["API4:2023"],
+      confidence: "high",
+      falsePositives: "A planned full copy of the database through the API.",
     },
   },
 } as const satisfies { [D in Detector]: Record<DetectorSignals[D], RuleSpec> };

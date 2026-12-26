@@ -86,6 +86,22 @@ export function templateExplanation(f: IncidentFeatures): Explanation {
     steps.push("Check the SELECT policies on Storage objects that apply to the `anon` key.");
   }
 
+  if (f.readVolume) {
+    const v = f.readVolume;
+    const byKey = v.readers.includes("service_role");
+    const normal = v.typicalHour === null ? "The project's normal level is not known yet."
+      : v.typicalHour === 0 ? "Reads this large are not normal for this project."
+        : `Its normal busiest hour is ${v.typicalHour} rows.`;
+    parts.push(`${byKey ? "A server using the service-role key" : "A signed-in user"} read ${v.rowsInHour} rows in one hour. ${normal}`);
+    // Another detector's impact is more specific, so it stays.
+    if (!f.serviceRole && !f.crossTenant) {
+      impact = "If this is not your own export, sync or backup, someone may be copying your data.";
+    }
+    steps.push("Check whether an export, sync, backup or migration ran at this time.");
+    if (!byKey) steps.push("If you do not recognize it, sign this user out and review what their role may read.");
+    else if (!f.serviceRole) steps.push("If you do not recognize it, rotate the service-role key in the Supabase dashboard, then update your servers.");
+  }
+
   parts.push(`Supahound saw ${f.hits} request(s) over ${f.durationMinutes} minute(s).`);
   return { summary: parts.join(" "), likelyImpact: impact, nextSteps: steps.slice(0, 5) };
 }

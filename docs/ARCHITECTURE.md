@@ -133,6 +133,10 @@ by path, such as `@supahound/core/db/repo`. No build step sits between them.
    `detectors/storageListing.ts` (detector 13, #157) flags anon list calls per bucket, ASN and
    caller class: medium for a bucket posture flags `public_bucket_allows_listing`, high at 100 list
    calls in one poll; low for any other bucket, which evidence names only by fingerprint.
+   `detectors/readVolume.ts` (detector 14, #248, decision 064) flags a service-key network or a
+   signed-in user that reads far more rows in an hour than the project normally serves. It takes the
+   rows from the rollup and adds the hour's earlier polls from `read_volume_hours`: high for the
+   service key, medium for a user, one step more at 10 times the limit.
    Low signed-in definer calls and low anon listings of unflagged buckets are dashboard-only: they
    show in incidents and history but never email, at any alert threshold (`dashboardOnly`).
 6. **Group.** The incident engine (`incidents/engine.ts`) groups findings per tenant + project +
@@ -191,6 +195,9 @@ known false positives. Rule IDs are derived from a finding's or incident's detec
 | SH-D13-001 | storage_listing / anon_bucket_list | T1530 | API8 | low |
 | SH-D13-002 | storage_listing / listable_bucket | T1530, T1619 | API8, API3 | medium |
 | SH-D13-003 | storage_listing / list_burst | T1530, T1619 | API8, API4 | medium |
+| SH-D14-001 | read_volume / large_read | T1078, T1213 | API4 | medium |
+| SH-D14-002 | read_volume / unusual_read | T1078, T1213 | API4 | medium |
+| SH-D14-003 | read_volume / mass_read | T1078, T1213 | API4 | high |
 
 A new signal or detector needs an entry: the registry's type fails the typecheck without one, and
 `rules.test.ts` checks every signal at runtime. `incidents/ocsf.ts` turns an incident into an OCSF
@@ -326,6 +333,7 @@ All tables live in schema `supahound` and carry `tenant_id`.
 | `scan_domain_links` | A verified scan domain → the one project it belongs to (decision 040) |
 | `public_tables` | Tables in `public` a project's Owners or Admins marked intentionally public: detector 11 skips them, the Posture page shows their read findings as accepted (decision 045) |
 | `expected_networks` | Networks a project's Owners or Admins marked as expected, by normalized name: detector 4 raises no network signal for them; a browser, app or manual tool still alerts (decision 050) |
+| `read_volume_hours` | Rows read per caller fingerprint and hour, for detector 14; 29 days (decision 064) |
 | `audit_log` | Every query and model call, append-only |
 | `security_events` | Supahound's own security events: sign-ins, invites, role changes, connections, project changes, closing, data deletion; actor, action, target, result; IDs and enums only. Workspace owners read it (RLS); append-only for signed-in users; 90 days (a year on Enterprise, decision 048) once the workspace stops paying (decision 044) |
 | `billing_accounts`, `stripe_events`, `project_usage` | Billing per workspace: Stripe customer, validated card, trial, standing, billing model (seats or per project), Enterprise flag (decision 048); processed Stripe events; requests per project per day (decisions 028, 041) |

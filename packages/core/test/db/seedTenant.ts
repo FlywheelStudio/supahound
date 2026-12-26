@@ -43,6 +43,11 @@ export async function seedFullTenant(db: Db, name: string, token: string): Promi
     // Decision 050: network memory by name and an expected network.
     await repo.saveNetworkNames(tx, project, ["railway"]);
     await tx.query("INSERT INTO supahound.expected_networks (tenant_id, project_id, network) VALUES ($1, $2, 'example isp')", [tenant, project]);
+    // Detector 14's memory (decision 064): one caller, one hour.
+    await tx.query(
+      "INSERT INTO supahound.read_volume_hours (tenant_id, project_id, kind, caller, hour, rows_read) VALUES ($1, $2, 'service_role', 'abcdef012345', date_trunc('hour', now()), 5000)",
+      [tenant, project],
+    );
     await repo.appendAudit(tx, { projectId: project, action: "logs_query", detail: { rows: 1 } });
     const owner = randomUUID();
     await tx.query("INSERT INTO supahound.memberships (tenant_id, user_id, role) VALUES ($1, $2, 'owner')", [tenant, owner]);

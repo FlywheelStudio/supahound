@@ -100,6 +100,7 @@ const DETECTOR_LABEL: Record<Finding["detector"], string> = {
   rpc_exposure: "Calls to an exposed SECURITY DEFINER function",
   exposed_read: "Anon reads of an exposed table",
   storage_listing: "Anon listing of a Storage bucket",
+  read_volume: "Unusually large read",
 };
 
 const SIGNAL_LABEL: Record<string, string> = {
@@ -124,6 +125,9 @@ const SIGNAL_LABEL: Record<string, string> = {
   anon_bucket_list: "Listed the files of a Storage bucket",
   listable_bucket: "The bucket is public and anyone may list it",
   list_burst: "Listed it 100 times or more in one poll",
+  large_read: "Read a very large number of rows in an hour",
+  unusual_read: "Read far more rows in an hour than this project normally does",
+  mass_read: "Read ten times the hourly row limit or more",
 };
 
 const MAX_SUMMARY = 600;

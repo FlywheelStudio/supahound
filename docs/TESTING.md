@@ -159,6 +159,8 @@ Scenario IDs are stable. Add new ones at the end. Use the "UAT scenario" issue t
 | UAT-D19 | Signed-in calls to a SECURITY DEFINER function authenticated may execute are recorded low and never page (#157) |
 | UAT-D20 | An `sb_secret_` key used from a browser on a home network raises a critical incident, though its requests carry no role field (#154) |
 | UAT-D21 | `sb_publishable_` key reads of a table the posture scan shows open raise a paging incident (#154) |
+| UAT-D22 | A copy of the database with the secret key, from the app's usual network and spread over many polls, pages once (#248) |
+| UAT-D23 | A nightly export goes quiet once it has run on 3 days, and a larger copy still alerts (#248) |
 
 ### Web journey (automated, `apps/web/e2e/specs/journey.uat.spec.ts`)
 
@@ -493,5 +495,15 @@ Stripe is the fake in `apps/web/e2e/support/fakeStripe.ts`, reached through the 
 | Enterprise: the security log shows a year (#170) | `listSecurityEvents` uses a fixed 90 days | 3 Postgres tests fail |
 | Enterprise: the detail shows a year (#170) | `getIncident` uses a fixed 30 days | 5 Postgres tests fail |
 | Enterprise: pages say "the last year" (#170) | `windowPhrase` always prints days | 1 web unit test fails |
+| Large reads: polls of an hour add up (#248) | `detectReadVolume` ignores the stored hours | 1 unit test and UAT-D22 fail |
+| Large reads: the poll stores its rows (#248) | `pollProject` skips `saveReadVolume` | UAT-D22 and UAT-D23 fail |
+| Large reads: the poll runs the detector (#248) | `pollProject` drops its findings | UAT-D22 and UAT-D23 fail |
+| Large reads: one unusual day is not normal (#248) | The normal level uses the busiest day | 4 tests fail |
+| Large reads: today never counts as normal (#248) | The normal level includes today | 1 Postgres test fails |
+| Large reads: only rows a response carried count (#248) | Error responses or HEAD requests count | 1 unit test fails (either way) |
+| Large reads: a catch-up poll is not a spike (#248) | No split over hours | 1 unit test fails |
+| Large reads: signed-in users cannot change totals (#248) | The write policies pass every row | 1 Postgres test fails |
+| Large reads: tenants stay apart (#248) | `tenant_isolation` passes every row | 3 Postgres tests fail |
+| Large reads: old hours go (#248) | The delete is removed | 1 Postgres test fails |
 
 Older mutation checks (RLS, vault, OAuth, ZDR guard, windows) are listed in each WIP doc's build log.

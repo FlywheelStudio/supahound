@@ -17,6 +17,7 @@ const PROJECT_TABLES = [
   "projects", "service_role_networks", "poll_runs", "incidents", "findings", "project_usage", "audit_log",
   "posture_scans", "posture_findings", "project_subscriptions", "public_tables",
   "expected_networks", "service_role_network_names",
+  "read_volume_hours",
 ] as const;
 const NOW = new Date("2026-11-12T12:00:00Z");
 const user = () => verifiedUserId(randomUUID());
@@ -60,6 +61,7 @@ describe.skipIf(pgInfo === null)("people and roles per project", () => {
       }, NOW);
       await tx.query("INSERT INTO supahound.public_tables (tenant_id, project_id, table_name) VALUES ($1, $2, 'notes')", [t, p]);
       await tx.query("INSERT INTO supahound.expected_networks (tenant_id, project_id, network) VALUES ($1, $2, 'example isp')", [t, p]);
+      await tx.query("INSERT INTO supahound.read_volume_hours (tenant_id, project_id, kind, caller, hour, rows_read) VALUES ($1, $2, 'service_role', 'abcdef012345', now(), 5000)", [t, p]);
       await repo.saveNetworkNames(tx, p, ["railway"]);
       return p;
     });
