@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { lastMailTo } from "../support/mail";
 import { addViewer, adminQuery, pollPickedProject, userIdFor } from "../support/seed";
-import { createPaidWorkspace, settled, signIn, tenantFromUrl, uniqueEmail } from "../support/session";
+import { createPaidWorkspace, openSignInLink, settled, signIn, tenantFromUrl, uniqueEmail } from "../support/session";
 
 // UAT for "This is normal for my app" (issue #223, decision 061), with an expected network (decision
 // 050): the confirm page, the Marked normal list, who may use them, and what stays impossible to
@@ -137,7 +137,7 @@ test.describe("UAT: marked normal", () => {
     await expect(fresh.getByText("Check your email for a sign-in link.")).toBeVisible();
     const sent = (await (await fetch(`${process.env.E2E_AUTH_URL}/__test/sent`)).json()) as { email: string; tokenHash: string; type: string }[];
     const link = sent.filter((s) => s.email === email).at(-1)!;
-    await fresh.goto(`/auth/confirm?token_hash=${link.tokenHash}&type=${link.type}`);
+    await openSignInLink(fresh, link);
     await expect(fresh).toHaveURL(url);
     await expect(fresh.getByRole("button", { name: /^Confirm/ })).toBeVisible();
     await context.close();
