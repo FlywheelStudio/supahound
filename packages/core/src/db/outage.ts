@@ -11,7 +11,8 @@ export interface OutageFacts {
   // Set while a "monitoring stopped" email waits for its "checking again" email.
   outageSince: Date | null;
   notifiedAt: Date | null;
-  // End of the newest checked window; null when no window was ever checked.
+  // End of the newest window that was read; null when none ever was. A window with too many templates
+  // to read them all (`rollup_partial`) counts: its busiest requests were checked and can alert.
   checkedThrough: Date | null;
   // Failed polls since then, within the last `lookbackMs`.
   failures: number;
@@ -28,7 +29,7 @@ export async function outageFacts(tx: TenantTx, id: ProjectId, now: Date, lookba
      FROM supahound.projects p
      CROSS JOIN LATERAL (
        SELECT max(window_end) AS until FROM supahound.poll_runs
-       WHERE tenant_id = p.tenant_id AND project_id = p.id AND status = 'ok'
+       WHERE tenant_id = p.tenant_id AND project_id = p.id AND (status = 'ok' OR error_code = 'rollup_partial')
      ) ok
      CROSS JOIN LATERAL (
        SELECT count(*)::int AS failures, min(window_end) AS first_failure FROM supahound.poll_runs

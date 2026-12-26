@@ -13,7 +13,7 @@ describe("monitoring emails", () => {
   it("says who has to act for every cause a failed poll can have", () => {
     expect(stopped("access_refused").text).toContain("an owner or admin can disconnect Supabase in Supahound and connect it again");
     expect(stopped("query_failed").text).toContain("If the project is paused in Supabase, restore it there.");
-    for (const c of ["rate_limited", "network_error", "too_much_traffic", "internal"] as const) {
+    for (const c of ["rate_limited", "network_error", "internal"] as const) {
       expect(stopped(c).text).toContain("There is nothing for you to do.");
     }
     expect(stopped("internal").text).toContain("on Supahound's side");

@@ -8,7 +8,7 @@ import { templateExplanation } from "../../src/explainer/template.js";
 import { LogsApiError, type LogsQuery } from "../../src/logs/client.js";
 import { ownershipFromColumns } from "../../src/ownership/ownership.js";
 import { ROLLUP_LIMIT } from "../../src/logs/sql.js";
-import { FIRST_LOOKBACK_MINUTES, LAG_SECONDS, MAX_ROLLUP_QUERIES, pollProject, type PollDeps } from "../../src/poller/pollProject.js";
+import { FIRST_LOOKBACK_MINUTES, LAG_SECONDS, MAX_EXPLANATIONS_PER_POLL, MAX_ROLLUP_QUERIES, MAX_WINDOW_ATTEMPTS, pollProject, type PollDeps } from "../../src/poller/pollProject.js";
 import { runDuePolls } from "../../src/poller/scheduler.js";
 import { projectScope, tenantId, type ProjectScope } from "../../src/tenancy/scope.js";
 import { ALICE, BOB, CHROME_UA } from "../helpers.js";
@@ -166,8 +166,51 @@ describe.skipIf(pgInfo === null)("poller across tenants", () => {
     behaviour[await tokenOf(client)] = () => benignRows;
     const results = await runDuePolls({ ...deps(), scheduler: db.scheduler, billing: "off" });
     const byTenant = Object.fromEntries(results.map((r) => [r.scope.tenantId, r.outcome.status]));
-    expect(byTenant[agency.tenantId]).toBe("crashed");
+    expect(byTenant[agency.tenantId]).toBe("unable_to_assess");
     expect(byTenant[client.tenantId]).toBe("ok");
+  });
+
+  describe("a window that keeps failing", () => {
+    const at = (s: number) => new Date(NOW.getTime() + s * 1000);
+    const runs = (s: ProjectScope) => withTenant(db.app, s.tenantId, (tx) => tx.query<{ status: string; error_code: string | null; minutes: number }>(
+      `SELECT status, error_code, (extract(epoch FROM window_end - window_start) / 60)::int AS minutes
+       FROM supahound.poll_runs WHERE project_id = $1 ORDER BY window_start, started_at`, [s.projectId]));
+
+    it("is tried again shorter, then one minute is set aside and the poll goes on", async () => {
+      behaviour[await tokenOf(agency)] = () => [];
+      await pollProject(agency, deps());
+      behaviour[await tokenOf(agency)] = () => null as unknown as Record<string, unknown>[];
+      for (let i = 0; i < MAX_WINDOW_ATTEMPTS; i++) {
+        expect(await pollProject(agency, deps({ now: () => at(300 + 60 * i) }))).toEqual({ status: "unable_to_assess", errorCode: "poll_crashed" });
+      }
+      behaviour[await tokenOf(agency)] = () => [];
+      logCalls = [];
+      expect(await pollProject(agency, deps({ now: () => at(300 + 60 * MAX_WINDOW_ATTEMPTS) }))).toMatchObject({ status: "ok" });
+      const all = await runs(agency);
+      expect(all.filter((r) => r.error_code === "poll_crashed").map((r) => r.minutes)).toEqual([5, 2, 1]);
+      expect(all.filter((r) => r.error_code === "window_skipped")).toEqual([{ status: "unable_to_assess", error_code: "window_skipped", minutes: 1 }]);
+      // The failing window began at 12:28; the poll goes on from 12:29.
+      expect(logCalls[0]!.start).toEqual(new Date("2026-10-27T12:29:00Z"));
+    });
+
+    it("a Supabase error is not a crash: the whole window is tried again", async () => {
+      behaviour[await tokenOf(agency)] = () => [];
+      await pollProject(agency, deps());
+      behaviour[await tokenOf(agency)] = () => { throw new Error("offline"); };
+      for (let i = 0; i < MAX_WINDOW_ATTEMPTS + 1; i++) await pollProject(agency, deps({ now: () => at(60 * (i + 1)) }));
+      expect((await runs(agency)).slice(1).map((r) => [r.error_code, r.minutes])).toEqual([1, 2, 3, 4].map((m) => ["network_error", m]));
+    });
+  });
+
+  it("asks the model about a bounded number of incidents per poll; the rest get template text", async () => {
+    behaviour[await tokenOf(agency)] = () => Array.from({ length: MAX_EXPLANATIONS_PER_POLL + 5 }, (_, i) => ({
+      ...attackRows[0], jwtSubject: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    }));
+    let calls = 0;
+    const explain = deps().explain;
+    const out = await pollProject(agency, deps({ explain: (f) => { calls++; return explain(f); } }));
+    expect(out).toMatchObject({ status: "ok", findings: MAX_EXPLANATIONS_PER_POLL + 5, notified: MAX_EXPLANATIONS_PER_POLL + 5 });
+    expect(calls).toBe(MAX_EXPLANATIONS_PER_POLL);
   });
 
   describe("windows", () => {
@@ -255,15 +298,27 @@ describe.skipIf(pgInfo === null)("poller across tenants", () => {
         expect(await pollProject(agency, deps({ now: () => later(60) }))).toMatchObject({ status: "ok" });
         logCalls = [];
         // Window 12:27 to 12:30, then 12:27 to 12:28: a minute cannot be halved.
-        expect(await pollProject(agency, deps({ now: () => later(120) }))).toEqual({ status: "unable_to_assess", errorCode: "rollup_saturated" });
+        expect(await pollProject(agency, deps({ now: () => later(120) }))).toEqual({ status: "unable_to_assess", errorCode: "rollup_partial" });
         expect(logCalls.map((c) => [c.start.toISOString(), c.end.toISOString()])).toEqual([
           ["2026-10-27T12:27:00.000Z", "2026-10-27T12:30:00.000Z"],
           ["2026-10-27T12:27:00.000Z", "2026-10-27T12:28:00.000Z"],
         ]);
-        expect(await lastRun(agency)).toMatchObject({ status: "unable_to_assess", error_code: "rollup_saturated", templates: ROLLUP_LIMIT + 1 });
-        // The failed run assessed nothing: the next poll starts at 12:27 again.
+        expect(await lastRun(agency)).toMatchObject({ status: "unable_to_assess", error_code: "rollup_partial", templates: ROLLUP_LIMIT + 1 });
+        // What was read is assessed and the gap is recorded: the next poll goes on from 12:28.
         expect(await withTenant(db.app, agency.tenantId, (tx) => repo.lastAssessedUntil(tx, agency.projectId)))
-          .toEqual(new Date("2026-10-27T12:27:00Z"));
+          .toEqual(new Date("2026-10-27T12:28:00Z"));
+      });
+
+      it("anon traffic over the cap costs only the anon detectors", async () => {
+        const anon = (i: number) => ({ ...benignRows[0], jwtSubject: "", jwtRole: "", apiKeyRole: "anon", path: `/storage/v1/object/list/b${i}`, method: "POST", search: "" });
+        const rows = [...attackRows, ...Array.from({ length: ROLLUP_LIMIT + 1 }, (_, i) => anon(i))].slice(0, ROLLUP_LIMIT + 1);
+        behaviour[await tokenOf(agency)] = () => rows;
+        expect(await pollProject(agency, deps())).toMatchObject({ status: "ok" });
+        expect(logCalls).toHaveLength(1);
+        const [run] = await withTenant(db.app, agency.tenantId, (tx) => tx.query<{ unassessed_detectors: string[] }>("SELECT unassessed_detectors FROM supahound.poll_runs"));
+        expect(run!.unassessed_detectors).toEqual(["exposed_read", "rpc_exposure", "storage_listing"]);
+        const actors = await withTenant(db.app, agency.tenantId, (tx) => repo.openIncidents(tx, agency.projectId));
+        expect(actors.some((a) => a.actor.startsWith("user:"))).toBe(true);
       });
 
       it("spends at most MAX_ROLLUP_QUERIES logs queries on one poll", async () => {
@@ -272,9 +327,9 @@ describe.skipIf(pgInfo === null)("poller across tenants", () => {
         // An hour later the window is 60 minutes and the burst sits in its first minute.
         behaviour[await tokenOf(agency)] = inWindow(burst(later(-90)));
         logCalls = [];
-        expect(await pollProject(agency, deps({ now: () => later(3600) }))).toEqual({ status: "unable_to_assess", errorCode: "rollup_saturated" });
+        expect(await pollProject(agency, deps({ now: () => later(3600) }))).toEqual({ status: "unable_to_assess", errorCode: "rollup_partial" });
         expect(logCalls).toHaveLength(MAX_ROLLUP_QUERIES);
-        expect(logCalls.map((c) => (c.end.getTime() - c.start.getTime()) / 60_000)).toEqual([60, 30, 15, 7]);
+        expect(logCalls.map((c) => (c.end.getTime() - c.start.getTime()) / 60_000)).toEqual([60, 15, 3, 1]);
       });
     });
 

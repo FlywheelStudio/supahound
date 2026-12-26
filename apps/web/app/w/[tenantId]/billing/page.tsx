@@ -14,6 +14,7 @@ import { dollars, monthlyTotalCents, subscriptionLine, summaryRows, tierLabel } 
 import { removalSentence } from "../../../../lib/removal";
 import { brandFrom } from "../../../../lib/brand";
 import { withPool } from "../../../../lib/db";
+import { messageFor } from "../../../../lib/security";
 import { requireUser } from "../../../../lib/supabase";
 import { openPortalAction, startCheckoutAction } from "./actions";
 import { Shell } from "../../../../components/Shell";
@@ -85,7 +86,7 @@ export default async function Billing({
   if (data.granted) redirect(`/w/${tenant}`);
 
   const query = await searchParams;
-  const error = query.error ? ERRORS[query.error] ?? ERRORS.error : undefined;
+  const error = query.error ? messageFor(ERRORS, query.error) ?? ERRORS.error : undefined;
   const { billing, role, tiers } = data;
   const access = accessForAccount(billing);
   const liveSubscription = billing.subscriptionId !== null && accessFor(billing.status) !== "blocked";

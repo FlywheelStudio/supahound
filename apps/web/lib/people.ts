@@ -1,8 +1,9 @@
 import { isStorableEmail } from "@supahound/core/db/repo";
-import { isProjectRole, type Person, type ProjectRole } from "@supahound/core/db/people";
+import { isProjectRole, type CreateInviteResult, type Person, type ProjectRole } from "@supahound/core/db/people";
 import type { Role } from "@supahound/core/db/user";
 import type { ProjectId, TenantId } from "@supahound/core/tenancy/scope";
 import { projectPath } from "./nav";
+import { messageFor } from "./security";
 
 // People and roles per project (issue #24, decision 036) as pure functions, so every rule is
 // testable. The server actions call these inside the same transaction as the write; RLS refuses
@@ -99,7 +100,7 @@ export function invitePagePath(token: string, error?: keyof typeof ACCEPT_ERRORS
 
 export type PeopleNotice =
   | "invited" | "renewed" | "resent" | "canceled" | "role_saved" | "removed"
-  | "role" | "email" | "member" | "cooldown" | "missing" | "send_failed";
+  | "role" | "email" | "member" | "cooldown" | "limit" | "closed" | "missing" | "send_failed";
 
 export const PEOPLE_NOTICES: Record<PeopleNotice, { tone: "ok" | "error"; text: string }> = {
   invited: { tone: "ok", text: "Invite sent. It expires in 7 days." },
@@ -112,6 +113,8 @@ export const PEOPLE_NOTICES: Record<PeopleNotice, { tone: "ok" | "error"; text: 
   email: { tone: "error", text: "Enter a valid email address." },
   member: { tone: "error", text: "That person already has a role on this project." },
   cooldown: { tone: "error", text: "That invite was sent less than a minute ago. Wait, then try again." },
+  limit: { tone: "error", text: "Too many invites. Cancel open ones, or try again tomorrow." },
+  closed: { tone: "error", text: "This workspace is closing, so it takes no new people." },
   missing: { tone: "error", text: "That person or invite is no longer on this project." },
   send_failed: { tone: "error", text: "The invite is saved, but the email did not send. Use Resend to try again." },
 };
@@ -123,7 +126,7 @@ export function peoplePath(tenant: TenantId, project: ProjectId, notice?: People
 
 export function noticeFrom(query: Record<string, string | undefined>): { tone: "ok" | "error"; text: string } | null {
   const key = query.done ?? query.error;
-  return key && key in PEOPLE_NOTICES ? PEOPLE_NOTICES[key as PeopleNotice] : null;
+  return messageFor(PEOPLE_NOTICES, key) ?? null;
 }
 
 // --- Invite flow -------------------------------------------------------------------------------------
@@ -134,7 +137,7 @@ export interface InviteDeps {
   // In one paid, project-scoped transaction: the actor's role; and, only if the actor may grant
   // `role` and the role of any open invite to that address, the stored invite (core createInvite
   // with the token's hash). Returns result null and writes nothing otherwise.
-  save: (email: string, role: ProjectRole, token: string) => Promise<{ actor: ProjectRole | null; result: "created" | "renewed" | "member" | "invalid" | null }>;
+  save: (email: string, role: ProjectRole, token: string) => Promise<{ actor: ProjectRole | null; result: CreateInviteResult | null }>;
   // After the transaction commits: the email with the accept link.
   send: (email: string, token: string) => Promise<void>;
 }
@@ -155,6 +158,7 @@ export async function handleInvite(
   if (!canInviteAs(actor, role) || result === null) return peoplePath(tenant, project, "role");
   if (result === "member") return peoplePath(tenant, project, "member");
   if (result === "invalid") return peoplePath(tenant, project, "email");
+  if (result === "cooldown" || result === "limit" || result === "closed") return peoplePath(tenant, project, result);
   try {
     await deps.send(email, token);
   } catch {

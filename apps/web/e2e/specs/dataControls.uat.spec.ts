@@ -283,6 +283,7 @@ test.describe("UAT: data controls", () => {
     await page.goto(`/w/${tenant}/settings`);
     await page.getByLabel(/Type .* to confirm/).fill("w33 Co");
     await page.getByRole("button", { name: "Close workspace" }).click();
+    await expect(page.getByRole("button", { name: "Keep the workspace open" })).toBeVisible(); // The close is saved.
     await periodEnds(tenant, subscription);
     await page.goto(`/w/${tenant}/closed`);
     await page.getByRole("button", { name: "Reopen workspace" }).click();
