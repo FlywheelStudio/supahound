@@ -64,6 +64,15 @@ export interface IncidentFeatures {
     networkTypes: string[];
     asns: number[];
   };
+  readVolume?: {
+    readers: string[];
+    // The busiest hour, and the limit it passed.
+    rowsInHour: number;
+    hourlyLimit: number;
+    // Null while the project's normal level is not known yet.
+    typicalHour: number | null;
+    networkTypes: string[];
+  };
 }
 
 const SIGNALS = new Set([
@@ -77,7 +86,10 @@ const SIGNALS = new Set([
   "exposed_table_read", "rows_returned", "bulk_read",
   // Signed-in calls to a SECURITY DEFINER function (#157), and anon Storage listing (#157).
   "authenticated_definer_call", "anon_bucket_list", "listable_bucket", "list_burst",
+  // Rows read per caller and hour (detector 14).
+  "large_read", "unusual_read", "mass_read",
 ]);
+const READERS = new Set(["service_role", "signed_in"]);
 const RPC_ROLES = new Set(["anon", "authenticated"]);
 // A Storage bucket id as posture stores it (Advisor object names pass safeName).
 const bucketName = (v: unknown): string | null => (typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(v) ? v : null);
@@ -107,6 +119,7 @@ export function buildFeatures(incident: Incident, findings: Finding[], knownTabl
   const rpc = findings.filter((f) => f.detector === "rpc_exposure");
   const anonReads = findings.filter((f) => f.detector === "exposed_read");
   const listings = findings.filter((f) => f.detector === "storage_listing");
+  const volume = findings.filter((f) => f.detector === "read_volume");
   const durationMs = incident.lastSeenAt.getTime() - incident.openedAt.getTime();
 
   const features: IncidentFeatures = {
@@ -179,6 +192,16 @@ export function buildFeatures(incident: Incident, findings: Finding[], knownTabl
       callerClasses: uniq(listings.map((f) => pick(CALLER_CLASSES, f.evidence.callerClass))),
       networkTypes: uniq(listings.map((f) => pick(NETWORK_TYPES, f.evidence.networkType))),
       asns: uniq(listings.map((f) => count(f.evidence.asn))),
+    };
+  }
+  if (volume.length > 0) {
+    const top = volume.reduce((a, b) => ((count(b.evidence.rowsInHour) ?? 0) > (count(a.evidence.rowsInHour) ?? 0) ? b : a));
+    features.readVolume = {
+      readers: uniq(volume.map((f) => pick(READERS, f.evidence.reader))),
+      rowsInHour: count(top.evidence.rowsInHour) ?? 0,
+      hourlyLimit: count(top.evidence.hourlyLimit) ?? 0,
+      typicalHour: count(top.evidence.typicalHour),
+      networkTypes: uniq(volume.map((f) => pick(NETWORK_TYPES, f.evidence.networkType))),
     };
   }
   return features;

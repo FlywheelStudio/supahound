@@ -534,4 +534,32 @@ describe.skipIf(pgInfo === null)("UAT: detection", () => {
     expect(await pollAt(at(120))).toMatchObject({ status: "ok", findings: 1, notified: 1 });
     expect(await dashboard(s)).toMatchObject([{ severity: "high", detectors: ["rpc_exposure"] }]);
   });
+
+  // Issue #248: a valid key on the app's own cloud provider, so only the amount gives the copy away.
+  const copy = (seen: Date, rows: number) => row(seen, {
+    method: "GET", path: "/rest/v1/customers", search: "?select=*", contentRange: "0-999/*", userAgent: "node",
+    clientInfo: "supabase-js-node/2.80.0", asn: "16509", asOrganization: "Amazon.com, Inc.", apiKeyKind: "secret", hits: String(rows / 1000),
+  });
+
+  it("UAT-D22 a copy of the database with the secret key, from the app's usual network, pages once though it spans many polls", async () => {
+    const s = await watchProject("Copied app");
+    // Five polls of 300,000 rows inside one hour. No single poll passes the first-days limit.
+    logs = (now) => [copy(new Date(now.getTime() - 130_000), 300_000)];
+    const notified: unknown[] = [];
+    for (let i = 0; i < 5; i++) notified.push(await poll(s, at(i * 60)));
+    expect(notified.map((r) => (r as { notified: number }).notified)).toEqual([0, 0, 0, 1, 0]);
+    expect(await dashboard(s)).toMatchObject([{ severity: "high", detectors: ["read_volume"] }]);
+  });
+
+  it("UAT-D23 a nightly export alerts until it has run on 3 days, then stays quiet, and a larger copy still alerts", async () => {
+    const s = await watchProject("Exporting app");
+    const night = async (day: number, rows: number) => {
+      const now = at(day * 86_400);
+      logs = () => [copy(new Date(now.getTime() - 130_000), rows)];
+      return (await poll(s, now) as { findings: number }).findings;
+    };
+    expect([await night(0, 400_000), await night(1, 400_000), await night(2, 400_000)]).toEqual([0, 0, 0]);
+    // Learned: 400,000 rows is the normal night now.
+    expect([await night(3, 400_000), await night(4, 1_100_000), await night(5, 1_300_000)]).toEqual([0, 0, 1]);
+  });
 });

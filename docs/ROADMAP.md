@@ -43,7 +43,7 @@ Its gate: legal review before any active-scan work.
 
 ## V2 (Paid launch milestone)
 
-Detectors 6–10 (#28), deploy markers (#29), log drain ingestion (#30), client report export (#31),
+Detectors 6–10 (#28; unusually large reads are built, #248), deploy markers (#29), log drain ingestion (#30), client report export (#31),
 SMS for critical incidents (#32). The SMS add-on needs a new service, so Erik decides first.
 
 ## Non-goals

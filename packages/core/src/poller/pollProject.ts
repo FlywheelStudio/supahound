@@ -3,6 +3,7 @@ import { alertDue, dashboardOnly, renderIncidentEmail, REPEAT_WINDOW_DAYS, repea
 import type { Pool } from "pg";
 import * as repo from "../db/repo.js";
 import { withTenant } from "../db/tenant.js";
+import { detectReadVolume, EMPTY_HISTORY, readersOf } from "../detectors/readVolume.js";
 import { ServiceRoleNetworks } from "../detectors/serviceRole.js";
 import type { Finding } from "../detectors/finding.js";
 import { buildFeatures, type IncidentFeatures } from "../explainer/features.js";
@@ -21,6 +22,7 @@ import { AdvisorApiError, advisorFindings, type AdvisorLint } from "../posture/a
 import { CatalogError, catalogFindings, parseCatalogRows } from "../posture/catalog.js";
 import { raiseForPosture, withoutPublicTables } from "../posture/findings.js";
 import { expectedNetworkSet, publicTableSet } from "../db/detectionSettings.js";
+import { loadReadHistory, saveReadVolume } from "../db/readVolume.js";
 import type { SourceStatus } from "../posture/types.js";
 import { scanAll } from "../scan.js";
 import type { EnvVars } from "../config/fields.js";
@@ -470,6 +472,11 @@ async function runPoll(scope: ProjectScope, deps: PollDeps, started: { runId: st
       : withKeyKind > 0 ? ["cross_tenant"] : ["cross_tenant", "service_role_misuse"];
     for (const d of blind) if (!unassessedDetectors.includes(d)) unassessedDetectors.push(d);
   }
+  // Detector 14 (decision 064) adds this poll's rows to the hour's. Most polls have no reader large
+  // enough to count, so they load nothing.
+  const readers = readersOf(events);
+  const readHistory = readers.length === 0 ? EMPTY_HISTORY
+    : await withTenant(deps.app, scope.tenantId, (tx) => loadReadHistory(tx, scope.projectId, readers, now));
   // A detection on a table that posture shows exposed is raised one step (decision 038).
   const scanned = scanAll(events, {
     scope, networks, ownership: owners.loaded ? owners.ownership : {}, expectedAsns: new Set(project.expectedAsns),
@@ -481,7 +488,7 @@ async function runPoll(scope: ProjectScope, deps: PollDeps, started: { runId: st
     rpcBurstHits: project.rpcBurstHits,
   });
   for (const d of scanned.unassessed) if (!unassessedDetectors.includes(d)) unassessedDetectors.push(d);
-  const findings = raiseForPosture(scanned.findings, exposed);
+  const findings = raiseForPosture([...detectReadVolume(readers, readHistory), ...scanned.findings], exposed);
   const openIncidents: Incident[] = loaded.open.map((i) => ({
     ...i, scope, status: "open", detectors: i.detectors as Incident["detectors"],
   }));
@@ -543,6 +550,7 @@ async function runPoll(scope: ProjectScope, deps: PollDeps, started: { runId: st
       }
     }
     await repo.saveNetworks(tx, scope.projectId, networks.known(scope));
+    await saveReadVolume(tx, scope.projectId, readers, now);
     await repo.saveNetworkNames(tx, scope.projectId, networks.knownNames(scope));
     await repo.finishPollRun(tx, runId, {
       ...(partial ? { status: "unable_to_assess", errorCode: "rollup_partial", templates: ROLLUP_LIMIT + 1 } : { status: "ok", templates: events.length }),
