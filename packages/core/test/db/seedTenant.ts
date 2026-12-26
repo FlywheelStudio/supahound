@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect } from "vitest";
 import * as billing from "../../src/db/billing.js";
 import * as settings from "../../src/db/detectionSettings.js";
+import { createFixLinks, markFixed } from "../../src/db/incidentFixes.js";
 import * as posture from "../../src/db/posture.js";
 import * as repo from "../../src/db/repo.js";
 import { recordSecurityEvent } from "../../src/db/securityEvents.js";
@@ -109,6 +110,9 @@ export async function seedFullTenant(db: Db, name: string, token: string): Promi
     }, new Date());
     // Detection settings (decision 045): one table marked intentionally public.
     expect(await settings.markPublicTable(tx, project, "notes", null)).toBe("marked");
+    // "I fixed this" (decision 052): a mark and an email link.
+    expect(await markFixed(tx, { project, incident, by: owner, source: "email_link", now: new Date() })).toBe("fixed");
+    await createFixLinks(tx, { project, incident, users: [owner], now: new Date() });
     return { tenant, connection, project, run, incident };
   });
 }

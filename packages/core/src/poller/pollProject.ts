@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
-import { alertDue, dashboardOnly, renderIncidentEmail, REPEAT_WINDOW_DAYS, repeatSuppressible, type RenderedEmail } from "../alerts/email.js";
+import { alertDue, dashboardOnly, fixUrl, renderIncidentEmail, REPEAT_WINDOW_DAYS, repeatSuppressible, type RenderedEmail } from "../alerts/email.js";
 import type { Pool } from "pg";
+import { createFixLinks, dropFixLinks, linkReturnedFixes } from "../db/incidentFixes.js";
 import * as repo from "../db/repo.js";
+import type { AlertPerson } from "../db/repo.js";
 import { withTenant } from "../db/tenant.js";
 import { ServiceRoleNetworks } from "../detectors/serviceRole.js";
 import type { Finding } from "../detectors/finding.js";
@@ -525,6 +527,7 @@ async function runPoll(scope: ProjectScope, deps: PollDeps, started: { runId: st
     for (const [i, u] of updates.entries()) {
       const incidentId = await repo.upsertIncident(tx, scope.projectId, { ...u.incident, id: u.incident.id });
       await repo.insertFindings(tx, scope.projectId, runId, u.findings.map((f) => ({ ...f, incidentId })));
+      await linkReturnedFixes(tx, { project: scope.projectId, incident: incidentId, runId, now });
       const e = explained.get(i);
       if (e) {
         await repo.setIncidentSummary(tx, incidentId, e.explanation, e.source);
@@ -591,7 +594,7 @@ export async function sendPendingAlerts(scope: ProjectScope, deps: PollDeps): Pr
     const loaded = await withTenant(deps.app, scope.tenantId, async (tx) => {
       const project = await repo.getProject(tx, scope.projectId);
       if (!project) return null;
-      return { project, pending: await repo.pendingAlerts(tx, scope.projectId), recipients: await repo.alertRecipients(tx, scope.projectId) };
+      return { project, pending: await repo.pendingAlerts(tx, scope.projectId), people: await repo.alertPeople(tx, scope.projectId) };
     });
     if (!loaded) return 0;
     // Dashboard-only incidents (low signed-in definer calls, unflagged anon bucket listings) never email.
@@ -604,7 +607,8 @@ export async function sendPendingAlerts(scope: ProjectScope, deps: PollDeps): Pr
     for (const a of pending.slice(0, MAX_ALERTS_PER_POLL)) {
       // A repeat of an incident that emailed in the last 7 days (#184, decision 050): no email.
       // Its severity is recorded as alerted so it stops being pending; a later rise still emails.
-      if (a.alertedSeverity === null && repeatSuppressible(a)) {
+      // A cause that came back after "I fixed this" is news, so it always emails (decision 052).
+      if (a.alertedSeverity === null && !a.cameBack && repeatSuppressible(a)) {
         const suppressed = await withTenant(deps.app, scope.tenantId, async (tx) => {
           if (!(await repo.repeatAlertSent(tx, scope.projectId, a, REPEAT_WINDOW_DAYS))) return false;
           await repo.markAlerted(tx, a.id, a.severity);
@@ -613,43 +617,52 @@ export async function sendPendingAlerts(scope: ProjectScope, deps: PollDeps): Pr
             action: "alert_email",
             detail: {
               incident_id: a.id, severity: a.severity, escalated: false,
-              recipients: loaded.recipients.length, sent: 0, failed: 0, outcome: "repeat_suppressed",
+              recipients: loaded.people.length, sent: 0, failed: 0, outcome: "repeat_suppressed",
             },
           });
           return true;
         });
         if (suppressed) continue;
       }
-      const rendered = renderIncidentEmail({
+      // One link per person who may mark it fixed, saved before the email that carries it.
+      const tokens = await withTenant(deps.app, scope.tenantId, (tx) => createFixLinks(tx, {
+        project: scope.projectId, incident: a.id, users: loaded.people.filter((p) => p.mayFix).map((p) => p.userId), now: deps.now?.() ?? new Date(),
+      }));
+      const escalated = a.alertedSeverity !== null && severityRank[a.severity] > severityRank[a.alertedSeverity];
+      const render = (person: AlertPerson) => renderIncidentEmail({
         projectName: loaded.project.name,
         incident: a,
-        previousSeverity: a.alertedSeverity,
+        previousSeverity: escalated ? a.alertedSeverity : null,
+        cameBack: a.cameBack,
         explanation: a.summary,
         dashboardUrl: base,
         settingsUrl,
+        fixUrl: tokens.has(person.userId) ? fixUrl(alerts.appUrl, tokens.get(person.userId)!) : null,
       });
       let sent = 0;
       let failed = 0;
-      for (const to of loaded.recipients) {
+      for (const person of loaded.people) {
         try {
-          await alerts.send({ to, from: alerts.from, ...rendered });
+          await alerts.send({ to: person.email, from: alerts.from, ...render(person) });
           sent += 1;
         } catch {
           failed += 1;
         }
       }
-      const done = sent > 0 || loaded.recipients.length === 0;
-      const outcome = loaded.recipients.length === 0 ? "no_recipients" : sent === 0 ? "failed" : failed > 0 ? "partial" : "sent";
+      const done = sent > 0 || loaded.people.length === 0;
+      const outcome = loaded.people.length === 0 ? "no_recipients" : sent === 0 ? "failed" : failed > 0 ? "partial" : "sent";
       await withTenant(deps.app, scope.tenantId, async (tx) => {
         if (done) await repo.markAlerted(tx, a.id, a.severity);
+        else await dropFixLinks(tx, tokens.values());
         await repo.appendAudit(tx, {
           projectId: scope.projectId,
           action: "alert_email",
           detail: {
             incident_id: a.id,
             severity: a.severity,
-            escalated: a.alertedSeverity !== null && severityRank[a.severity] > severityRank[a.alertedSeverity],
-            recipients: loaded.recipients.length,
+            escalated,
+            came_back: a.cameBack,
+            recipients: loaded.people.length,
             sent,
             failed,
             outcome,

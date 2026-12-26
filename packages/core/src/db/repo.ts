@@ -8,6 +8,7 @@ import type { OwnershipMap } from "../ownership/ownership.js";
 import { connectionId, projectId, projectScope, tenantId, type ConnectionId, type ProjectId, type ProjectScope, type TenantId } from "../tenancy/scope.js";
 import type { TokenVault } from "../vault/vault.js";
 import type { BillingMode } from "./billing.js";
+import { ACTIVE_FIX, NOT_FIXED, TARGET } from "./fixSql.js";
 import type { ProjectRole } from "./people.js";
 import type { TenantTx } from "./tenant.js";
 
@@ -321,21 +322,26 @@ export interface IncidentRecord {
   lastSeenAt: Date;
   // The severity of the last alert email; null when none went out (decision 030).
   alertedSeverity?: Severity | null;
+  // When someone marked it fixed (decision 052); null when nobody did, or the mark ended.
+  fixedAt?: Date | null;
 }
 
 export async function openIncidents(tx: TenantTx, id: ProjectId): Promise<IncidentRecord[]> {
   const rows = await tx.query<{
     id: string; actor: string; severity: Severity; detectors: string[]; signals: string[];
     finding_count: number; hits: number; opened_at: Date; last_seen_at: Date; alerted_severity: Severity | null;
+    fixed_at: Date | null;
   }>(
-    `SELECT id, actor, severity, detectors, signals, finding_count, hits, opened_at, last_seen_at, alerted_severity
-     FROM supahound.incidents WHERE tenant_id = $1 AND project_id = $2 AND status = 'open'`,
+    `SELECT i.id, i.actor, i.severity, i.detectors, i.signals, i.finding_count, i.hits, i.opened_at, i.last_seen_at, i.alerted_severity,
+            f.marked_at AS fixed_at
+     FROM supahound.incidents i LEFT JOIN supahound.incident_fixes f ON ${ACTIVE_FIX("f")}
+     WHERE i.tenant_id = $1 AND i.project_id = $2 AND i.status = 'open'`,
     [tx.tenantId, id],
   );
   return rows.map((r) => ({
     id: r.id, actor: r.actor, severity: r.severity, detectors: r.detectors, signals: r.signals,
     findingCount: r.finding_count, hits: r.hits, openedAt: r.opened_at, lastSeenAt: r.last_seen_at,
-    alertedSeverity: r.alerted_severity,
+    alertedSeverity: r.alerted_severity, fixedAt: r.fixed_at,
   }));
 }
 
@@ -380,7 +386,8 @@ export async function setIncidentSummary(
 }
 
 // detection_setting: a person changed a per-project detection setting (decision 045).
-export type AuditAction = "logs_query" | "policies_query" | "model_call" | "alert_email" | "detection_setting";
+// incident_fix: a person marked an incident fixed, or undid it (decision 052).
+export type AuditAction = "logs_query" | "policies_query" | "model_call" | "alert_email" | "detection_setting" | "incident_fix";
 
 export async function appendAudit(
   tx: TenantTx,
@@ -502,7 +509,7 @@ export async function listProjects(tx: TenantTx): Promise<ProjectSummary[]> {
               WHERE r.tenant_id = p.tenant_id AND r.project_id = p.id AND r.status = 'ok'
               ORDER BY r.started_at DESC LIMIT 1) AS last_unassessed,
             (SELECT count(*)::int FROM supahound.incidents i
-              WHERE i.tenant_id = p.tenant_id AND i.project_id = p.id AND i.status = 'open') AS open_incidents,
+              WHERE i.tenant_id = p.tenant_id AND i.project_id = p.id AND i.status = 'open' AND ${NOT_FIXED}) AS open_incidents,
             (SELECT r.status FROM supahound.poll_runs r
               WHERE r.tenant_id = p.tenant_id AND r.project_id = p.id ORDER BY r.started_at DESC LIMIT 1) AS last_run_status,
             coalesce((SELECT count(*) = ${LOG_GAP_WINDOWS} AND bool_and(g.edge_requests = 0)
@@ -537,7 +544,7 @@ export interface IncidentSummary {
   summary: { summary?: string } | null;
 }
 
-// Open incidents, worst first. With `project`, only that project's (the project dashboard).
+// Open incidents nobody marked fixed, worst first. With `project`, only that project's (the project dashboard).
 export async function listOpenIncidents(tx: TenantTx, limit = 50, project?: ProjectId): Promise<IncidentSummary[]> {
   const rows = await tx.query<{
     id: string; project_id: string; project_name: string; severity: Severity; detectors: string[]; hits: number;
@@ -546,7 +553,7 @@ export async function listOpenIncidents(tx: TenantTx, limit = 50, project?: Proj
     `SELECT i.id, i.project_id, p.name AS project_name, i.severity, i.detectors, i.hits, i.last_seen_at, i.summary
      FROM supahound.incidents i
      JOIN supahound.projects p ON p.tenant_id = i.tenant_id AND p.id = i.project_id
-     WHERE i.tenant_id = $1 AND i.status = 'open' AND ($3::uuid IS NULL OR i.project_id = $3::uuid)
+     WHERE i.tenant_id = $1 AND i.status = 'open' AND ${NOT_FIXED} AND ($3::uuid IS NULL OR i.project_id = $3::uuid)
      ORDER BY CASE i.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC,
               i.last_seen_at DESC
      LIMIT $2`,
@@ -575,9 +582,23 @@ export interface IncidentCursor {
   id: string;
 }
 
+// What a person sees (decision 052): "fixed" while an active mark stands, else the poller's status.
+export type IncidentStatus = "open" | "resolved" | "fixed";
+
+export interface IncidentFix {
+  markedAt: Date;
+  // The person's address while they are in the workspace.
+  by: string | null;
+  source: "dashboard" | "email_link";
+  // The same cause was seen again. The ID is null once that incident is deleted.
+  returned: { incidentId: string | null } | null;
+}
+
 export interface IncidentHistoryItem {
   id: string;
-  status: "open" | "resolved";
+  status: IncidentStatus;
+  // It repeats the cause of an incident that was marked fixed.
+  cameBack: boolean;
   actor: string;
   severity: Severity;
   detectors: string[];
@@ -591,6 +612,9 @@ export interface IncidentHistoryItem {
 
 export interface IncidentDetail extends IncidentHistoryItem {
   summarySource: "model" | "template" | null;
+  fix: IncidentFix | null;
+  // The incident that was marked fixed before this one.
+  cameBackFrom: string | null;
 }
 
 // $3 is now; `days` is the placeholder of the window's length in days.
@@ -601,14 +625,21 @@ interface IncidentRow {
   id: string; status: "open" | "resolved"; actor: string; severity: Severity; detectors: string[]; signals: string[];
   finding_count: number; hits: number; opened_at: Date; last_seen_at: Date; summary: unknown;
   summary_source: "model" | "template" | null; last_seen_us: string;
+  fixed_at: Date | null; fix_source: IncidentFix["source"] | null; fix_by: string | null; returned_at: Date | null;
+  returned_incident_id: string | null; came_back_from: string | null;
 }
 
 const INCIDENT_COLUMNS = `i.id, i.status, i.actor, i.severity, i.detectors, i.signals, i.finding_count, i.hits,
   i.opened_at, i.last_seen_at, i.summary, i.summary_source,
-  ((extract(epoch FROM i.last_seen_at) * 1000000)::numeric(20,0))::text AS last_seen_us`;
+  ((extract(epoch FROM i.last_seen_at) * 1000000)::numeric(20,0))::text AS last_seen_us,
+  f.marked_at AS fixed_at, f.source AS fix_source, f.returned_at, f.returned_incident_id,
+  (SELECT m.email FROM supahound.memberships m WHERE m.tenant_id = f.tenant_id AND m.user_id = f.marked_by) AS fix_by,
+  (SELECT b.incident_id FROM supahound.incident_fixes b WHERE b.tenant_id = i.tenant_id AND b.returned_incident_id = i.id
+   ORDER BY b.marked_at DESC LIMIT 1) AS came_back_from`;
+const WITH_FIX = `LEFT JOIN supahound.incident_fixes f ON ${ACTIVE_FIX("f")}`;
 
 const toHistoryItem = (r: IncidentRow): IncidentHistoryItem => ({
-  id: r.id, status: r.status, actor: r.actor, severity: r.severity, detectors: r.detectors, signals: r.signals,
+  id: r.id, status: r.fixed_at ? "fixed" : r.status, cameBack: r.came_back_from !== null, actor: r.actor, severity: r.severity, detectors: r.detectors, signals: r.signals,
   findingCount: r.finding_count, hits: r.hits, openedAt: r.opened_at, lastSeenAt: r.last_seen_at, summary: r.summary,
 });
 
@@ -623,7 +654,7 @@ export async function listIncidentHistory(
   const after = opts.after ?? null;
   const rows = await tx.query<IncidentRow>(
     `SELECT ${INCIDENT_COLUMNS}
-     FROM supahound.incidents i
+     FROM supahound.incidents i ${WITH_FIX}
      WHERE i.tenant_id = $1 AND i.project_id = $2 AND ${IN_WINDOW("$7")}
        AND ($4::text IS NULL OR (i.last_seen_at, i.id) < (${US_TO_TS("$4")}, $5::uuid))
      ORDER BY i.last_seen_at DESC, i.id DESC
@@ -645,12 +676,16 @@ export async function getIncident(
 ): Promise<IncidentDetail | null> {
   const rows = await tx.query<IncidentRow>(
     `SELECT ${INCIDENT_COLUMNS}
-     FROM supahound.incidents i
+     FROM supahound.incidents i ${WITH_FIX}
      WHERE i.tenant_id = $1 AND i.project_id = $2 AND ${IN_WINDOW("$5")} AND i.id = $4::uuid`,
     [tx.tenantId, project, opts.now, incidentId, checkWindowDays(opts.days)],
   );
   const r = rows[0];
-  return r ? { ...toHistoryItem(r), summarySource: r.summary_source } : null;
+  if (!r) return null;
+  const fix: IncidentFix | null = r.fixed_at && r.fix_source
+    ? { markedAt: r.fixed_at, by: r.fix_by, source: r.fix_source, returned: r.returned_at ? { incidentId: r.returned_incident_id } : null }
+    : null;
+  return { ...toHistoryItem(r), summarySource: r.summary_source, fix, cameBackFrom: r.came_back_from };
 }
 
 export interface ConnectionSummary {
@@ -762,6 +797,8 @@ export interface PendingAlert {
   actor: string;
   severity: Severity;
   alertedSeverity: Severity | null;
+  // It repeats an incident that was marked fixed, and no email has said so yet (decision 052).
+  cameBack: boolean;
   detectors: string[];
   signals: string[];
   findingCount: number;
@@ -777,20 +814,23 @@ export async function pendingAlerts(tx: TenantTx, id: ProjectId): Promise<Pendin
   const rows = await tx.query<{
     id: string; actor: string; severity: Severity; alerted_severity: Severity | null; detectors: string[];
     signals: string[]; finding_count: number; hits: number; opened_at: Date; last_seen_at: Date;
-    summary: PendingAlert["summary"];
+    summary: PendingAlert["summary"]; came_back: boolean;
   }>(
     `SELECT i.id, i.actor, i.severity, i.alerted_severity, i.detectors, i.signals, i.finding_count, i.hits,
-            i.opened_at, i.last_seen_at, i.summary
+            i.opened_at, i.last_seen_at, i.summary, b.came_back
      FROM supahound.incidents i
+     CROSS JOIN LATERAL (SELECT EXISTS (
+       SELECT 1 FROM supahound.incident_fixes r
+       WHERE r.tenant_id = i.tenant_id AND r.returned_incident_id = i.id AND r.return_alerted_at IS NULL) AS came_back) b
      JOIN supahound.projects p ON p.tenant_id = i.tenant_id AND p.id = i.project_id
-     WHERE i.tenant_id = $1 AND i.project_id = $2 AND i.status = 'open' AND p.email_alerts <> 'off'
+     WHERE i.tenant_id = $1 AND i.project_id = $2 AND i.status = 'open' AND p.email_alerts <> 'off' AND ${NOT_FIXED}
        AND ${RANK_SQL("i.severity")} >= ${RANK_SQL("p.email_alerts")}
-       AND (i.alerted_severity IS NULL OR ${RANK_SQL("i.alerted_severity")} < ${RANK_SQL("i.severity")})
+       AND (i.alerted_severity IS NULL OR b.came_back OR ${RANK_SQL("i.alerted_severity")} < ${RANK_SQL("i.severity")})
      ORDER BY ${RANK_SQL("i.severity")} DESC, i.opened_at`,
     [tx.tenantId, id],
   );
   return rows.map((r) => ({
-    id: r.id, actor: r.actor, severity: r.severity, alertedSeverity: r.alerted_severity, detectors: r.detectors,
+    id: r.id, actor: r.actor, severity: r.severity, alertedSeverity: r.alerted_severity, cameBack: r.came_back, detectors: r.detectors,
     signals: r.signals, findingCount: r.finding_count, hits: r.hits, openedAt: r.opened_at, lastSeenAt: r.last_seen_at,
     summary: r.summary,
   }));
@@ -798,7 +838,8 @@ export async function pendingAlerts(tx: TenantTx, id: ProjectId): Promise<Pendin
 
 // True when another incident of this project, with the same actor and the same signal set, had
 // an alert email sent (outcome `sent` or `partial`) at this severity or higher in the last `days`
-// days (#184, decision 050). Counted from the audit row, so from the last email actually sent.
+// days (#184, decision 050), and that email covered everything this incident touched: a table, function
+// or bucket it had not seen is news, not a repeat (decision 052). Counted from the audit row, so from the last email actually sent.
 export async function repeatAlertSent(
   tx: TenantTx, id: ProjectId,
   incident: { id: string; actor: string; signals: readonly string[]; severity: Severity },
@@ -816,13 +857,21 @@ export async function repeatAlertSent(
          AND j.id <> $3 AND j.actor = $4
          AND j.signals @> $5::text[] AND j.signals <@ $5::text[]
          AND ${RANK_SQL("l.detail->>'severity'")} >= ${RANK_SQL("$6::text")}
+         AND NOT EXISTS (
+           SELECT 1 FROM supahound.findings n
+           WHERE n.tenant_id = $1 AND n.incident_id = $3 AND ${TARGET("n")} IS NOT NULL
+             AND NOT EXISTS (
+               SELECT 1 FROM supahound.findings o
+               WHERE o.tenant_id = $1 AND o.incident_id = j.id AND o.detector = n.detector
+                 AND ${TARGET("o")} = ${TARGET("n")} AND o.created_at <= l.created_at))
      ) AS repeat`,
     [tx.tenantId, id, incident.id, incident.actor, [...incident.signals], incident.severity, days],
   );
   return rows[0]?.repeat ?? false;
 }
 
-// Records that an email went out at this severity. Never lowers a recorded severity.
+// Records that an email went out at this severity. Never lowers a recorded severity. It also settles
+// the "came back" of any incident this one repeats.
 export async function markAlerted(tx: TenantTx, incidentId: string, severity: Severity): Promise<void> {
   await tx.query(
     `UPDATE supahound.incidents SET alerted_severity = $3
@@ -830,22 +879,37 @@ export async function markAlerted(tx: TenantTx, incidentId: string, severity: Se
        AND (alerted_severity IS NULL OR ${RANK_SQL("alerted_severity")} < ${RANK_SQL("$3::text")})`,
     [tx.tenantId, incidentId, severity],
   );
+  await tx.query(
+    `UPDATE supahound.incident_fixes SET return_alerted_at = now()
+     WHERE tenant_id = $1 AND returned_incident_id = $2 AND return_alerted_at IS NULL`,
+    [tx.tenantId, incidentId],
+  );
 }
 
 // Everyone with a role on the project and a known address, deduplicated (decision 036):
 // workspace owners and admins, and the project's own people. A person invited to one project
-// gets no email about another.
-export async function alertRecipients(tx: TenantTx, project: ProjectId): Promise<string[]> {
-  const rows = await tx.query<{ email: string }>(
-    `SELECT DISTINCT lower(m.email) AS email FROM supahound.memberships m
-     WHERE m.tenant_id = $1 AND m.email IS NOT NULL
-       AND (m.role IN ('owner', 'admin')
-            OR EXISTS (SELECT 1 FROM supahound.project_members pm
-                       WHERE pm.tenant_id = m.tenant_id AND pm.project_id = $2 AND pm.user_id = m.user_id))
-     ORDER BY 1`,
+// gets no email about another. `mayFix`: may mark its incidents fixed (decision 052).
+export interface AlertPerson {
+  userId: string;
+  email: string;
+  mayFix: boolean;
+}
+
+export async function alertPeople(tx: TenantTx, project: ProjectId): Promise<AlertPerson[]> {
+  const rows = await tx.query<{ user_id: string; email: string; may_fix: boolean }>(
+    `SELECT DISTINCT ON (1) lower(m.email) AS email, m.user_id,
+            (m.role IN ('owner', 'admin') OR coalesce(pm.role IN ('owner', 'admin', 'editor'), false)) AS may_fix
+     FROM supahound.memberships m
+     LEFT JOIN supahound.project_members pm ON pm.tenant_id = m.tenant_id AND pm.project_id = $2 AND pm.user_id = m.user_id
+     WHERE m.tenant_id = $1 AND m.email IS NOT NULL AND (m.role IN ('owner', 'admin') OR pm.role IS NOT NULL)
+     ORDER BY 1, 3 DESC, 2`,
     [tx.tenantId, project],
   );
-  return rows.map((r) => r.email);
+  return rows.map((r) => ({ userId: r.user_id, email: r.email, mayFix: r.may_fix }));
+}
+
+export async function alertRecipients(tx: TenantTx, project: ProjectId): Promise<string[]> {
+  return (await alertPeople(tx, project)).map((p) => p.email);
 }
 
 const EMAIL_RE = /^[^\s@<>,;"]+@[^\s@<>,;"]+$/;

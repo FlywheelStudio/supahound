@@ -14,13 +14,13 @@ export const ROLE_LABEL: Record<ProjectRole, string> = { owner: "Owner", admin: 
 export const ROLE_HELP: Record<ProjectRole, string> = {
   owner: "Everything, including people with the Owner role and removing the project.",
   admin: "Invites and manages people (not Owners) and changes settings.",
-  editor: "Changes the project's settings, such as email alerts.",
+  editor: "Changes the project's settings, such as email alerts, and marks incidents fixed.",
   viewer: "Sees the project's dashboard, incidents and settings. Changes nothing.",
 };
 
 // The role matrix (decision 036). Workspace-level actions (connect Supabase, add projects,
 // billing) keep the workspace role and are not here.
-export type ProjectAction = "view" | "edit_settings" | "manage_people" | "manage_owners" | "link_domains" | "mark_public" | "mark_expected";
+export type ProjectAction = "view" | "edit_settings" | "manage_people" | "manage_owners" | "link_domains" | "mark_public" | "mark_expected" | "mark_fixed";
 
 const MATRIX: Record<ProjectAction, readonly ProjectRole[]> = {
   view: ["owner", "admin", "editor", "viewer"],
@@ -34,6 +34,8 @@ const MATRIX: Record<ProjectAction, readonly ProjectRole[]> = {
   // Mark a network as expected, which silences detector 4's network signals for it (issue #185,
   // decision 050).
   mark_expected: ["owner", "admin"],
+  // Mark an incident fixed, or undo it (issue #211, decision 052). It silences nothing.
+  mark_fixed: ["owner", "admin", "editor"],
 };
 
 export function can(role: ProjectRole | null, action: ProjectAction): boolean {
