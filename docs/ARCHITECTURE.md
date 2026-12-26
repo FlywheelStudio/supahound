@@ -103,8 +103,9 @@ by path, such as `@supahound/core/db/repo`. No build step sits between them.
    A second query (`pollCountSql`) counts the window's edge-log requests into
    `poll_runs.edge_requests`, and its `/graphql/v1` calls by anon and by authenticated into
    `graphql_anon_calls` and `graphql_authenticated_calls` (#157): three numbers, never a row. Its
-   hash is in the same audit row. A failed count leaves them NULL. The project page shows a **log
-   gap** when the newest 60 counted windows are all zero after earlier traffic (issue #133); the
+   hash is in the same audit row. A failed count leaves them NULL. The project page says
+   **No traffic seen** when the newest 60 counted windows are all zero (issues #133 and #212,
+   [features/service-status.md](features/service-status.md)); the
    Posture page shows GraphQL findings only for a role with calls in the last 7 days (decision 038,
    addendum of #157).
 5. **Detect.** Rows become `EdgeEvent`s (`logs/event.ts`; field paths only in `config/fields.ts`).
@@ -283,6 +284,9 @@ Objects are keyed `logs/YYYY/MM/DD/HH/<ms>-<uuid>.ndjson` (UTC). Self-hosters ma
 | --- | --- | --- | --- |
 | `polls_enqueued` | poller (cron) | `count` | Every minute: project polls put on the queue |
 | `usage_enqueued` | poller (cron) | `count` | 00:20 UTC with billing on: usage counts queued |
+| `onboarding_emails_enqueued` | poller (cron) | `count` | Hourly at :10, billing on: workspaces to check for a follow-up email |
+| `onboarding_emails_done` | poller (queue) | `tenant_id`, `sent` | Follow-up emails of one workspace checked |
+| `onboarding_email_crashed` | poller (queue) | `tenant_id` | A follow-up email threw |
 | `data_jobs_enqueued` | poller (cron) | `count` | 00:40 UTC: data jobs queued |
 | `heartbeat` | poller and web (cron) | `status`, `sent`, `failed` | The staff heartbeat found a problem: email sent or throttled |
 | `heartbeat_crashed` | poller and web (cron) | none | The heartbeat check threw |
@@ -339,12 +343,16 @@ All tables live in schema `supahound` and carry `tenant_id`.
 | `billing_accounts`, `stripe_events`, `project_usage` | Billing per workspace: Stripe customer, validated card, trial, standing, billing model (seats or per project), Enterprise flag (decision 048); processed Stripe events; requests per project per day (decisions 028, 041) |
 | `project_subscriptions` | One Stripe subscription per watched project: tier, status, period end; kept as payment history when the project is removed (decision 041) |
 | `account_closures` | A closed workspace: when it closed, when its paid period ends, when its history may be purged and when it was (decision 037). Never deleted after the purge |
+| `signup_answers` | The three sign-up answers per workspace: role, kind of business, company size (decision 053). The owner and the system read it; never updated |
+| `alert_tests` | The newest test alert per person per project: asked, sent, confirmed (decision 056). A person reaches only their own row; the poller sends |
+| `onboarding_emails` | Which follow-up emails a workspace got: claimed, sent, failed or skipped (decision 057). System only; no address |
 
 Data controls (decision 037): once a day at 00:40 UTC the poller enqueues a `data` message per
 tenant. For a workspace that does not pay, the job deletes incidents, findings and poll runs past
 the plan's window (30 days, a year on Enterprise, decision 048), the history of a Supabase connection disconnected 30 days ago, and the logs and
 history of a workspace closed and unpaid for 30 days. It never deletes the workspace record, its
-billing and payment history or the audit log, and deletes nothing while a workspace pays.
+billing and payment history or the audit log, and deletes nothing while a workspace pays. One
+exception: sign-up answers of a workspace with no project go after 12 months, paying or not (decision 053).
 `supahound_notifier` is a third NOLOGIN role: it reads owners' addresses across tenants for the
 subprocessor notice, and nothing else.
 

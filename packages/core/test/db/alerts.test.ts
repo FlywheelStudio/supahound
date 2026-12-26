@@ -106,7 +106,12 @@ describe.skipIf(pgInfo === null)("incident alert email", () => {
     expect(sent.map((m) => m.to).sort()).toEqual(["a@acme.test", "b@acme.test"]);
     expect(sent[0]!.subject).toMatch(/^\[(High|Critical)\] Cross-tenant data access on Acme$/);
     expect(sent[0]!.html).toContain("Suggested remediation");
-    expect(sent[0]!.html).toContain(`https://app.supahound.test/w/${scope.tenantId}`);
+    // The button opens the incident itself, and the footer this project's notification settings (#212).
+    const [incident] = await withTenant(db.app, scope.tenantId, (tx) => repo.listOpenIncidents(tx, 1, scope.projectId));
+    const project = `https://app.supahound.test/w/${scope.tenantId}/p/${scope.projectId}`;
+    expect([...sent[0]!.html.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual([
+      `${project}/incidents/${incident!.id}`, `${project}/settings/notifications`,
+    ]);
     expect(sent.every((m) => m.from.email === "alerts@supahound.test")).toBe(true);
     expect(await pending(scope)).toEqual([]);
   });

@@ -82,9 +82,9 @@ describe.skipIf(pgInfo === null)("project removal with a grace period", () => {
 
     it("keeps a project removed during the trial active until the trial end", async () => {
       const { tenant, owner } = await cardWorkspace("Trial removal");
-      const trialEnd = (await withTenant(db.app, tenant, getBilling)).trialEnd!;
       const p = await addProject(tenant, "Trial");
       await reconcileProjects(deps, tenant);
+      const trialEnd = (await withTenant(db.app, tenant, getBilling)).trialEnd!;
       expect(subOf(tenant, p).status).toBe("trialing");
       const s = (await remove(owner, tenant, p))!;
       expect(s.activeUntil).toEqual(trialEnd);

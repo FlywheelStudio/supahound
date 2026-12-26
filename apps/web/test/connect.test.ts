@@ -42,7 +42,7 @@ describe("Supabase OAuth callback", () => {
   it("consumes the state, then exchanges, then stores, and lands on the workspace", async () => {
     const { deps, log, stored, start } = fakeDeps();
     const state = start();
-    expect(await handleOAuthCallback(params({ code: "c", state }), USER, deps)).toBe(`/w/${TENANT}?connected=1`);
+    expect(await handleOAuthCallback(params({ code: "c", state }), USER, deps)).toBe(`/w/${TENANT}/projects?connected=1`);
     expect(log).toEqual(["consume", "exchange", "store"]);
     expect(stored).toEqual([CREDS]);
   });

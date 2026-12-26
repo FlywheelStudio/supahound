@@ -2,15 +2,15 @@ import type { Pool } from "pg";
 import {
   acceptBillingTerms, billedTiers, claimStripeEvent, getBilling, isStripeEventProcessed, listProjectSubscriptions, projectTiers,
   recordCardRejected, refreshProjectTiers, refreshStanding, relinkProjectSubscription, saveProjectSubscription, saveSeats,
-  saveSubscription, setStripeCustomer, startProjectBilling, trialAvailable, trialAvailableToOwners, watchedProjects,
+  saveSubscription, setStripeCustomer, startProjectBilling, startTrial, trialAvailable, trialAvailableToOwners, watchedProjects,
 } from "../db/billing.js";
 import { getClosure } from "../db/closure.js";
 import { applyPortalCancel } from "../db/removal.js";
 import { withTenant } from "../db/tenant.js";
 import { withTenantForUser } from "../db/user.js";
 import { tenantId as parseTenantId, type TenantId, type UserId } from "../tenancy/scope.js";
-import { accessFor, accessForAccount, checkCard, seatsFor, TERMS_VERSION, TRIAL_DAYS, type CardEvidence, type CardRejection, type Seats, type Tier } from "./policy.js";
-import { createKey, isLive, planReconcile } from "./projects.js";
+import { accessFor, accessForAccount, checkCard, seatsFor, TERMS_VERSION, type CardEvidence, type CardRejection, type Seats, type Tier } from "./policy.js";
+import { createKey, isLive, planReconcile, latestTrialEnd } from "./projects.js";
 import { projectSubFromStripe, type InvoiceSummary, type StripeSubscription } from "./stripeMap.js";
 
 // The billing flow (decision 028). Stripe sits behind StripeGateway, so the flow runs against a
@@ -165,13 +165,14 @@ export async function completeVerification(
   }
 
   // Decision 041: one subscription per project. The card check itself creates no subscription; it
-  // starts the workspace's one trial (decision 032), which every project added during it shares.
+  // grants the workspace's one trial (decision 032), which starts at the first watched project (055)
+  // and which every project added during it shares.
   // One trial per workspace, ever, and none for an owner who had one elsewhere (decision 037): the
   // session carries the check of the person who started it; the workspace and owner checks run here
   // again, because the owners or their other workspaces may have changed since.
   const trial = s.trialAllowed && (await trialAvailableToOwners(deps.pool, tenant));
   await deps.stripe.setInvoicePaymentMethod(s.customerId, s.hold.paymentMethodId, `default-pm-${s.id}`);
-  await withTenant(deps.pool, tenant, (tx) => startProjectBilling(tx, now, trial ? new Date(now.getTime() + TRIAL_DAYS * DAY_MS) : null));
+  await withTenant(deps.pool, tenant, (tx) => startProjectBilling(tx, now, trial ? latestTrialEnd(now) : null));
   // A new card after a failed one: projects whose subscription ended get a new one, billed now.
   try {
     await reconcileProjects(deps, tenant, { afterCardCheck: true });
@@ -182,8 +183,6 @@ export async function completeVerification(
   }
   return { tenant, result: "subscribed" };
 }
-
-const DAY_MS = 86_400_000;
 
 // Copies Stripe's current view of a subscription into the tenant's rows. Stripe is the source of
 // truth, so event order does not matter. A project subscription (metadata.project_id, decision 041)
@@ -239,9 +238,14 @@ export async function reconcileProjects(deps: FlowDeps, tenant: TenantId, opts: 
     if (await getClosure(tx)) return null;
     if (!opts.afterCardCheck && accessForAccount(billing) === "blocked") return null;
     const subs = await listProjectSubscriptions(tx);
+    const watched = await watchedProjects(tx);
+    const now = deps.now();
+    // Decision 055: the first watched project starts the trial. Stored before Stripe hears of it, so a
+    // retry sends the same date under the same idempotency key.
+    const workspaceTrialEnd = watched.length > 0 ? await startTrial(tx, billing.trialEnd, now) : billing.trialEnd;
     return {
       customerId: billing.customerId,
-      plan: planReconcile({ now: deps.now(), workspaceTrialEnd: billing.trialEnd, watched: await watchedProjects(tx), subs }),
+      plan: planReconcile({ now, workspaceTrialEnd, watched, subs }),
     };
   });
   if (!pre || pre.plan.length === 0) return { actions: 0, failed: 0 };

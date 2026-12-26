@@ -11,6 +11,7 @@ import {
   saveSubscription, setStripeCustomer, withPaidTenantForUser,
 } from "../../src/db/billing.js";
 import * as repo from "../../src/db/repo.js";
+import { getClosure } from "../../src/db/closure.js";
 import * as removal from "../../src/db/removal.js";
 import { withTenant } from "../../src/db/tenant.js";
 import { createWorkspace, withTenantForUser } from "../../src/db/user.js";
@@ -58,12 +59,47 @@ describe.skipIf(pgInfo === null)("one subscription per project", () => {
   const billing = (t: TenantId) => withTenant(db.app, t, getBilling);
 
   describe("adding and removing projects", () => {
+    it("starts the trial at the first watched project, once: a later or re-added project shares it", async () => {
+      const { tenant } = await cardWorkspace("First project");
+      const card = Date.now();
+      const at = (days: number): FlowDeps => ({ ...deps, now: () => new Date(card + days * DAY) });
+      const trialDays = async () => Math.round(((await billing(tenant)).trialEnd!.getTime() - card) / DAY);
+      // A sync with nothing watched starts nothing.
+      await reconcileProjects(at(3), tenant);
+      expect(await trialDays()).toBe(37);
+      const first = await addProject(tenant, "First");
+      await reconcileProjects(at(10), tenant);
+      expect(await trialDays()).toBe(17);
+      const second = await addProject(tenant, "Second");
+      await reconcileProjects(at(12), tenant);
+      expect(await trialDays()).toBe(17);
+      const subs = stripe.projectSubs(tenant);
+      expect(subs.map((s) => s.projectId)).toEqual([first, second]);
+      expect(new Set(subs.map((s) => s.trialEnd!.getTime())).size).toBe(1);
+    });
+
+    it("closes a workspace at once when its trial has not started", async () => {
+      const { tenant, owner } = await cardWorkspace("Never started");
+      const now = new Date();
+      expect(await closeWorkspace({ pool: db.app, stripe, now: () => now }, { user: owner, tenant, typedName: "Never started" })).toBe("closed");
+      expect((await withTenant(db.app, tenant, getClosure))!.accessEndsAt).toEqual(now);
+    });
+
+    it("starts a trial nobody used 30 days after the card check, so a project on day 34 gets the 3 days left", async () => {
+      const { tenant } = await cardWorkspace("Slow start");
+      const card = Date.now();
+      const latest = (await billing(tenant)).trialEnd!;
+      await addProject(tenant, "Slow");
+      await reconcileProjects({ ...deps, now: () => new Date(card + 34 * DAY) }, tenant);
+      expect(stripe.projectSubs(tenant)[0]!.trialEnd).toEqual(latest);
+    });
+
     it("bills a project added during the trial on its own subscription that ends the trial with the workspace", async () => {
       const { tenant } = await cardWorkspace("During trial");
-      const trialEnd = (await billing(tenant)).trialEnd!;
       const p = await addProject(tenant, "Shop");
       expect(await withTenant(db.app, tenant, (tx) => projectBillingDrift(tx, new Date()))).toBe(true);
       await syncBilling(deps, tenant, true);
+      const trialEnd = (await billing(tenant)).trialEnd!;
       const [s] = stripe.projectSubs(tenant);
       expect([s!.projectId, s!.tier, s!.status, s!.trialEnd, s!.anchor]).toEqual([p, "starter", "trialing", trialEnd, null]);
       expect(stripe.creates.at(-1)!.key).toBe(`project-sub-${tenant}-${p}-0`);

@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 import type { StripeGateway } from "../billing/flow.js";
 import { accessFor } from "../billing/policy.js";
-import { isLive, type ProjectSub } from "../billing/projects.js";
+import { isLive, trialEndsAt, type ProjectSub } from "../billing/projects.js";
 import { projectSubFromStripe, type StripeSubscription } from "../billing/stripeMap.js";
 import {
   getBilling, isPaying, listProjectSubscriptions, refreshStanding, retentionPlan, saveProjectSubscription, saveSubscription, watchedProjects,
@@ -13,6 +13,7 @@ import { appendAudit } from "../db/repo.js";
 import { deleteRemovedProjects } from "../db/removal.js";
 import { applyRetention, type RetentionResult } from "../db/retention.js";
 import { deleteExpiredSecurityEvents, recordSecurityEvent } from "../db/securityEvents.js";
+import { deleteUnusedSignupAnswers } from "../db/signupAnswers.js";
 import { withTenant, type TenantTx } from "../db/tenant.js";
 import { withTenantForUser } from "../db/user.js";
 import { parseCredentials } from "../supabase/oauth.js";
@@ -113,7 +114,7 @@ export async function closeWorkspace(deps: CloseDeps, input: { user: UserId; ten
     let until: Date | null;
     if (b.model === "project") {
       const subs = (await listProjectSubscriptions(tx)).filter((s) => isLive(s.status));
-      const trial = b.trialEnd && b.trialEnd > now ? b.trialEnd : null;
+      const trial = trialEndsAt(b, now); // a trial that has not started keeps nothing open (decision 055)
       const paid = projectsPaidUntil(subs);
       until = paid && trial ? (paid > trial ? paid : trial) : paid ?? trial;
     } else {
@@ -329,6 +330,8 @@ export async function runDataJob(pool: Pool, tenant: TenantId, now: Date): Promi
     else if (closure && (await purgeHistory(tx, now))) {
       return { paying, purged: true, retention: null, connectionsDeleted: 0, projectsDeleted };
     }
+    // Decision 053: paying or not, answers from a workspace that watches nothing go after 12 months.
+    await deleteUnusedSignupAnswers(tx, now);
     let connectionsDeleted = 0;
     if (paying) await deferConnectionDeletes(tx, now);
     else connectionsDeleted = await deleteExpiredConnections(tx, now);

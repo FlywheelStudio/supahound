@@ -1,9 +1,9 @@
 import { verifiedUserId, type UserId } from "@supahound/core/tenancy/scope";
 import { createServerClient } from "@supabase/ssr";
 import { env } from "cloudflare:workers";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { cookieOptions } from "./security";
+import { cookieOptions, loginPath, PATH_HEADER } from "./security";
 
 // Supabase Auth on the server (decision 009). The user ID comes only from getClaims(), which
 // verifies the JWT signature; never from getSession() or request input.
@@ -46,6 +46,6 @@ export async function currentUser(): Promise<SessionUser | null> {
 
 export async function requireUser(): Promise<SessionUser> {
   const user = await currentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect(loginPath((await headers()).get(PATH_HEADER)));
   return user;
 }

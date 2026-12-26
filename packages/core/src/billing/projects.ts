@@ -1,7 +1,7 @@
 // One Stripe subscription per watched project (decisions 032 and 041). Pure functions: no Stripe,
 // no database. The flow (flow.ts) and the conversion CLI (convert.ts) carry out what these plan.
 
-import type { BillingStatus, Tier } from "./policy.js";
+import { TRIAL_DAYS, TRIAL_START_BY_DAYS, type BillingStatus, type Tier } from "./policy.js";
 
 // A project subscription as Supahound stores it (project_subscriptions) or reads it from Stripe.
 export interface ProjectSub {
@@ -39,10 +39,26 @@ export function trialEndForNewProject(workspaceTrialEnd: Date | null, now: Date)
   return workspaceTrialEnd.getTime() - now.getTime() > TRIAL_MARGIN_MS ? workspaceTrialEnd : null;
 }
 
+const TRIAL_MS = TRIAL_DAYS * 86_400_000;
+
+// Decision 055. billing_accounts.trial_end holds the latest moment the trial can end. The card check sets
+// it to the last start day plus the trial; the first watched project brings it forward to 7 days
+// from then. It only ever moves earlier, so nothing restarts or extends a trial.
+export const latestTrialEnd = (cardVerifiedAt: Date): Date => new Date(cardVerifiedAt.getTime() + TRIAL_START_BY_DAYS * 86_400_000 + TRIAL_MS);
+export const startedTrialEnd = (trialEnd: Date | null, now: Date): Date | null =>
+  trialEnd && new Date(Math.min(trialEnd.getTime(), now.getTime() + TRIAL_MS));
+
+// The day a trial that waits for its first project starts on its own, or null when none waits.
+export function trialWaitsUntil(b: { model: "workspace" | "project"; trialEnd: Date | null }, now: Date): Date | null {
+  if (b.model !== "project" || !b.trialEnd) return null;
+  const start = new Date(b.trialEnd.getTime() - TRIAL_MS);
+  return start > now ? start : null;
+}
+
 // The end of the workspace's free trial while it runs, else null. Seat model: the subscription's
-// trial. Per-project model: the workspace trial that the card check started (decision 032).
+// trial. Per-project model: the workspace trial (decisions 032 and 055), once it has started.
 export function trialEndsAt(b: { model: "workspace" | "project"; status: BillingStatus; trialEnd: Date | null }, now: Date): Date | null {
-  if (b.model === "project") return b.trialEnd && b.trialEnd > now ? b.trialEnd : null;
+  if (b.model === "project") return b.trialEnd && b.trialEnd > now && !trialWaitsUntil(b, now) ? b.trialEnd : null;
   return b.status === "trialing" ? b.trialEnd : null;
 }
 
