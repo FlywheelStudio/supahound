@@ -62,12 +62,22 @@ const RANK: Record<BillingStatus, number> = {
 
 // The workspace's standing (billing_accounts.status in the per-project model): the worst status
 // among the watched projects' current subscriptions; "none" when no watched project has one.
-// Subscriptions of removed or paused projects do not count: they only run out their period.
+// A removed or paused project's subscription only runs out its period, so it does not count, unless a
+// charge on it failed: past_due and unpaid count until Stripe settles or ends them, or the project
+// is deleted (then the row is payment history only).
+// "incomplete" (the first payment is still open) gives a new project some time. After an earlier
+// subscription of the project ended, it does not: the project waits for the payment.
 export function workspaceStanding(watched: readonly Pick<WatchedProject, "id">[], subs: readonly ProjectSub[]): BillingStatus {
   let worst: BillingStatus = "none";
   for (const p of watched) {
     const s = currentSubFor(p.id, subs);
-    if (s && RANK[s.status] > RANK[worst]) worst = s.status;
+    if (!s) continue;
+    const again = s.status === "incomplete" && subs.some((o) => o.projectId === p.id && o !== s && ENDED.includes(o.status));
+    const status = again ? "incomplete_expired" : s.status;
+    if (RANK[status] > RANK[worst]) worst = status;
+  }
+  for (const s of subs) {
+    if (s.projectId !== null && (s.status === "past_due" || s.status === "unpaid") && RANK[s.status] > RANK[worst]) worst = s.status;
   }
   return worst;
 }
@@ -130,13 +140,13 @@ export const REMOVAL_GRACE_DAYS = 7;
 const DAY_MS = 86_400_000;
 
 // When a removed project stops: the end of the period its subscription has paid (or trials) for,
-// never before `now`. No subscription, an ended or blocked one, an exempt or seat workspace, or
+// never before `now`. No subscription, an ended, unpaid or past-due one, an exempt or seat workspace, or
 // billing off: the removal time (the caller passes sub = null).
 export function removalActiveUntil(sub: Pick<ProjectSub, "status" | "trialEnd" | "currentPeriodEnd"> | null, now: Date): Date {
   if (!sub) return now;
   let end: Date | null = null;
   if (sub.status === "trialing") end = sub.trialEnd ?? sub.currentPeriodEnd;
-  else if (sub.status === "active" || sub.status === "past_due") end = sub.currentPeriodEnd;
+  else if (sub.status === "active") end = sub.currentPeriodEnd;
   return end && end > now ? end : now;
 }
 

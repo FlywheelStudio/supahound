@@ -14,7 +14,7 @@ import type { TokenVault } from "../vault/vault.js";
 // The daily usage count (decision 028). Once a day, for one tenant, counts each watched project's
 // edge-log requests for the previous UTC day: one count query per project, audited like every
 // other query Supahound runs on a customer project. A project whose count fails gets no row for
-// that day, which can only lower its 30-day total, never raise it.
+// that day; db/billing.ts refreshProjectTiers does not read a missing day as a day without traffic.
 
 export interface UsageDeps {
   app: Pool;
@@ -38,8 +38,10 @@ export async function countDailyUsage(tenant: TenantId, deps: UsageDeps): Promis
   const sql = edgeRequestCountSql(deps.env);
   const projects = await withTenant(deps.app, tenant, (tx) =>
     tx.query<{ id: ProjectId; connection_id: ConnectionId; supabase_ref: string }>(
-      "SELECT id, connection_id, supabase_ref FROM supahound.projects WHERE tenant_id = $1 AND NOT paused AND removal_requested_at IS NULL",
-      [tenant],
+      // A project whose removal is scheduled is watched, so counted, until active_until (decision 042).
+      `SELECT id, connection_id, supabase_ref FROM supahound.projects
+       WHERE tenant_id = $1 AND NOT paused AND (active_until IS NULL OR active_until > $2)`,
+      [tenant, now],
     ),
   );
   let counted = 0;

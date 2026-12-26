@@ -83,8 +83,8 @@ describe("key kinds (#154)", () => {
     const anon = "(log_attributes['request.sb.jwt.authorization.payload.role'] = 'anon' "
       + "OR (log_attributes['request.sb.jwt.authorization.payload.role'] = '' AND log_attributes['request.sb.jwt.apikey.payload.role'] = 'anon') "
       + "OR (log_attributes['request.sb.jwt.authorization.payload.role'] = '' AND log_attributes['request.sb.jwt.apikey.payload.role'] = '' AND <apiKeyKind> = 'publishable'))";
-    // The anon-read, anon-RPC and Storage branches all read anon the same way.
-    expect(rest.split(anon)).toHaveLength(4);
+    // The blanked query string and the anon-read, anon-RPC and Storage branches all read anon the same way.
+    expect(rest.split(anon)).toHaveLength(5);
     // GraphQL counts too; authenticated never comes from a key kind.
     const counts = withoutKindExpressions(pollCountSql({}));
     expect(counts).toContain(anon);
