@@ -1,5 +1,7 @@
 # 036: Project roles, RLS by project, and email invites
 
+Amended by 059: only Owners and Admins can turn alert emails off.
+
 Date: 2026-11-12 · Issue #24 · Builds 033; amends 030 (who gets alert email)
 
 ## Context

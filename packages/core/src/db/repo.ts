@@ -866,11 +866,18 @@ export async function recordMemberEmail(tx: TenantTx, user: string, email: strin
   return rows.length === 1;
 }
 
-// Sets a project's alert threshold. The caller checks the member's role.
-export async function setEmailAlerts(tx: TenantTx, id: ProjectId, level: AlertLevel): Promise<boolean> {
-  const rows = await tx.query(
-    "UPDATE supahound.projects SET email_alerts = $3 WHERE tenant_id = $1 AND id = $2 RETURNING id",
+// Sets a project's alert threshold. The caller checks the member's role; a trigger refuses "off" from
+// anyone but an Owner or Admin (decision 059). A change writes an audit row. by: the signed-in user.
+export async function setEmailAlerts(tx: TenantTx, id: ProjectId, level: AlertLevel, by: string | null = null): Promise<boolean> {
+  const [row] = await tx.query<{ previous: AlertLevel }>(
+    `UPDATE supahound.projects p SET email_alerts = $3
+     FROM (SELECT email_alerts AS previous FROM supahound.projects WHERE tenant_id = $1 AND id = $2 FOR UPDATE) old
+     WHERE p.tenant_id = $1 AND p.id = $2 RETURNING old.previous`,
     [tx.tenantId, id, level],
   );
-  return rows.length === 1;
+  if (!row) return false;
+  if (row.previous !== level) {
+    await appendAudit(tx, { projectId: id, action: "detection_setting", detail: { setting: "email_alerts", from: row.previous, to: level, by } });
+  }
+  return true;
 }

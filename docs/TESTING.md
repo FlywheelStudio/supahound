@@ -183,7 +183,7 @@ Scenario IDs are stable. Add new ones at the end. Use the "UAT scenario" issue t
 | UAT-W15 | A revoked Supabase grant shows "Reconnect Supabase", not a 500 |
 | UAT-W16 | The overview says when cross-tenant reads cannot be assessed or have nothing to cover (`ownership.uat.spec.ts`) |
 | UAT-W17 | The owner's address is on file; every incident emails by default; the owner raises the threshold (`alerts.uat.spec.ts`) |
-| UAT-W18 | A viewer sees the threshold but cannot change it, even by replaying the owner's form; visiting records the member's address |
+| UAT-W18 | A viewer sees the threshold but cannot change it, even by replaying the owner's form; visiting records the member's address; an Editor is not offered "Off", and a replayed form that asks for it is refused (decision 059) |
 | UAT-W19 | The owner opens a project from the overview and switches projects from the dropdown (`nav.uat.spec.ts`) |
 | UAT-W20 | Project settings: General with Remove, Notifications with SMS Coming soon, Plan, People (live since #24); Soon badge on Security scan |
 | UAT-W21 | A project ID from another workspace, a made-up ID and a malformed ID are each a 404 |
@@ -303,6 +303,9 @@ Stripe is the fake in `apps/web/e2e/support/fakeStripe.ts`, reached through the 
 | A sent alert is marked (#16) | `sendPendingAlerts` never calls `markAlerted` | 5 Postgres alert tests fail |
 | Model text loses its links (#16) | `cleanText` skips `stripLinks` | 1 unit test fails |
 | Only owners and admins set the threshold (#16) | `setEmailAlertsAction` treats every role as owner | UAT-W18 fails |
+| Only Owners and Admins turn emails off, in the database (#237) | `alerts_off_guard` lets every role pass | 1 Postgres test fails |
+| Only Owners and Admins turn emails off, in the action (#237) | `canSetAlerts` ignores the level | 1 web unit test fails |
+| Level changes are audited (#237) | `setEmailAlerts` writes no audit row | 1 Postgres test fails |
 | Project pages show only this tenant's projects (#98) | `loadProjectPage` falls back to the first project for an unknown ID | UAT-W21 fails (200, not 404) |
 | The dashboard lists one project's incidents (#98) | `listOpenIncidents` ignores its project filter | `projects.test.ts` fails |
 | History keeps to its project (#44) | `listIncidentHistory` and `getIncident` drop the project filter | 4 Postgres tests fail |

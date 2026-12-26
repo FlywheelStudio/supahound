@@ -1,5 +1,7 @@
 # 030: Incident alert email to every member, threshold per project
 
+Amended by 059: only Owners and Admins can turn alert emails off.
+
 Date: 2026-11-11 · Issue #16 · Builds on 014 (Cloudflare Email Service)
 
 ## Context
