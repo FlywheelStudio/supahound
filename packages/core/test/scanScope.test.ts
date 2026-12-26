@@ -90,3 +90,22 @@ describe("hostInScope", () => {
     expect(() => assertInScope("api.example.com", "example.com")).not.toThrow();
   });
 });
+
+describe("shared hosts", () => {
+  it.each([
+    ["alice.github.io", "alice.github.io"],
+    ["www.alice.github.io", "alice.github.io"],
+    ["https://shop.web.app/x", "shop.web.app"],
+  ])("%s is its own apex %s", (input, apex) => expect(registrableApex(input)).toBe(apex));
+
+  it("keeps one customer of a shared host out of another's scope", () => {
+    expect(hostInScope("bob.github.io", "alice.github.io")).toBe(false);
+    expect(hostInScope("alice.github.io", "github.io")).toBe(false);
+    expect(registrableApex("github.io")).toBeNull();
+  });
+
+  it("still refuses names under a denied platform", () => {
+    expect(() => assertScannableApex("myapp.vercel.app")).toThrow(ScopeError);
+    expect(isDeniedApex("project.supabase.co")).toBe(true);
+  });
+});

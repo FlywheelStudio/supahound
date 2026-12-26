@@ -88,7 +88,8 @@ export type CallerClass = "browser" | "mobile_app" | "manual_tool" | "server" | 
 
 export interface Caller {
   callerClass: CallerClass;
-  // SDK name from X-Client-Info (e.g. "supabase-js-web"), reduced to [a-z0-9-] so it is safe to echo.
+  // SDK name from X-Client-Info when it is one we know (e.g. "supabase-js-web"), "other" for any
+  // other name. The caller writes the header, so its text is never passed on.
   sdk: string | null;
 }
 
@@ -105,6 +106,8 @@ const SDK_CLASS: Record<string, CallerClass> = {
   "supabase-csharp": "server",
 };
 
+export const KNOWN_SDKS: ReadonlySet<string> = new Set([...Object.keys(SDK_CLASS), "supabase-js", "supabase-ssr", "other"]);
+
 const BROWSER_UA = /^Mozilla\/5\.0 .*\b(Chrome|Safari|Firefox|Edg|OPR)\//;
 const MOBILE_UA = /^(Dart\/|okhttp\/|Dalvik\/|CFNetwork\/|Expo\/)/i;
 const MANUAL_UA = /^(curl|Wget|PostmanRuntime|insomnia|HTTPie|Bruno)\//i;
@@ -113,8 +116,9 @@ const SERVER_UA =
 
 export function classifyCaller(userAgent: string | null, clientInfo: string | null): Caller {
   const sdkMatch = clientInfo ? /^([a-z][a-z0-9-]*)\//i.exec(clientInfo) : null;
-  const sdk = sdkMatch ? sdkMatch[1]!.toLowerCase() : null;
-  const fromSdk = sdk ? SDK_CLASS[sdk] : undefined;
+  const named = sdkMatch ? sdkMatch[1]!.toLowerCase() : null;
+  const sdk = named === null ? null : KNOWN_SDKS.has(named) ? named : "other";
+  const fromSdk = sdk !== null && Object.hasOwn(SDK_CLASS, sdk) ? SDK_CLASS[sdk] : undefined;
   if (fromSdk) return { callerClass: fromSdk, sdk };
 
   if (userAgent === null) return { callerClass: "unknown", sdk };

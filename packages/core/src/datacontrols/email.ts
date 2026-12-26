@@ -1,4 +1,4 @@
-import { escapeHtml, truncate, type RenderedEmail } from "../alerts/email.js";
+import { cleanText, escapeHtml, type RenderedEmail } from "../alerts/email.js";
 
 // The email every member of the affected projects gets when a Supabase connection is disconnected
 // (decision 037): by a person in Supahound, or revoked outside Supahound (the poller saw the grant
@@ -22,13 +22,17 @@ const utc = (d: Date) => `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
 export function renderDisconnectEmail(i: DisconnectEmailInput): RenderedEmail {
-  const ws = truncate(i.workspaceName, 100);
+  // Names are text people typed: one line, no links, capped, as in the alert email.
+  const ws = cleanText(i.workspaceName, 100) || "your workspace";
+  const label = cleanText(i.label, 100) || "Supabase";
+  const actor = i.actorEmail ? i.actorEmail.replace(/\s+/g, " ").slice(0, 320) : "A workspace owner or admin";
+  const projects = i.projects.map((p) => cleanText(p, 100) || "a project");
   const subject = i.kind === "user" ? `Supabase was disconnected from ${ws}` : `Supahound lost access to Supabase for ${ws}`;
   const who = i.kind === "user"
-    ? `${i.actorEmail ?? "A workspace owner or admin"} disconnected the Supabase connection "${i.label}" from ${ws} on ${utc(i.at)}.`
-    : `On ${utc(i.at)} Supabase told Supahound that its access through the connection "${i.label}" of ${ws} was revoked outside Supahound.`;
-  const stopped = i.projects.length > 0
-    ? `Supahound deleted its access token and stopped watching: ${i.projects.join(", ")}.`
+    ? `${actor} disconnected the Supabase connection "${label}" from ${ws} on ${utc(i.at)}.`
+    : `On ${utc(i.at)} Supabase told Supahound that its access through the connection "${label}" of ${ws} was revoked outside Supahound.`;
+  const stopped = projects.length > 0
+    ? `Supahound deleted its access token and stopped watching: ${projects.join(", ")}.`
     : "Supahound deleted its access token. No project was watched through it.";
   const history = i.paying
     ? "While the workspace pays, Supahound keeps these projects' history."

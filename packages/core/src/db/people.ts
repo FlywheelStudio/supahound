@@ -3,7 +3,8 @@ import type { Pool } from "pg";
 import { tenantId, type ProjectId, type TenantId, type UserId } from "../tenancy/scope.js";
 import { isStorableEmail } from "./repo.js";
 import { logSecurityEvent, recordSecurityEvent } from "./securityEvents.js";
-import { withTenant, type TenantTx } from "./tenant.js";
+import { getClosure } from "./closure.js";
+import { withInvite, type TenantTx } from "./tenant.js";
 import type { Role } from "./user.js";
 
 // People and roles per project (issue #24, decisions 033 and 036).
@@ -25,6 +26,11 @@ export function isProjectRole(v: unknown): v is ProjectRole {
 export const INVITE_TTL_DAYS = 7;
 // A resend within this time is refused, so one admin cannot flood an inbox.
 export const RESEND_COOLDOWN_SECONDS = 60;
+// Invite email is sent to addresses people type, so its volume is capped: open invites on one
+// project, new invites in a day (over the projects the actor manages), and sends of one invite.
+export const MAX_OPEN_INVITES = 50;
+export const MAX_INVITES_PER_DAY = 50;
+export const MAX_SENDS_PER_INVITE = 10;
 
 // --- Invite tokens ---------------------------------------------------------------------------------
 // "<tenant>.<43 chars base64url>": the tenant scopes the lookup (RLS needs app.tenant_id), the
@@ -107,7 +113,7 @@ export async function listInvites(tx: TenantTx, project: ProjectId, now: Date): 
 
 const expiry = (now: Date) => new Date(now.getTime() + INVITE_TTL_DAYS * 86_400_000);
 
-export type CreateInviteResult = "created" | "renewed" | "member" | "invalid";
+export type CreateInviteResult = "created" | "renewed" | "member" | "invalid" | "cooldown" | "limit" | "closed";
 
 // Invites an address to the project. An open invite to the same address is renewed instead: new
 // role, new token, new expiry; its old link stops working.
@@ -117,14 +123,28 @@ export async function createInvite(
 ): Promise<CreateInviteResult> {
   const email = normalizeEmail(input.email);
   if (!isStorableEmail(email)) return "invalid";
+  // Closing cancels the open invites (decision 037); none is added after that.
+  if (await getClosure(tx)) return "closed";
   const people = await listPeople(tx, input.project);
   if (people.some((p) => p.email !== null && normalizeEmail(p.email) === email)) return "member";
+  const [sent] = await tx.query<{ recent: boolean; sends: number; open: number; today: number; is_open: boolean }>(
+    `SELECT COALESCE(bool_or(project_id = $2 AND email = $3 AND sent_at > $4::timestamptz - make_interval(secs => $5)), false) AS recent,
+            COALESCE(max(send_count) FILTER (WHERE project_id = $2 AND email = $3 AND accepted_at IS NULL AND canceled_at IS NULL), 0)::int AS sends,
+            COALESCE(bool_or(project_id = $2 AND email = $3 AND accepted_at IS NULL AND canceled_at IS NULL), false) AS is_open,
+            count(*) FILTER (WHERE project_id = $2 AND accepted_at IS NULL AND canceled_at IS NULL)::int AS open,
+            count(*) FILTER (WHERE created_at > $4::timestamptz - interval '24 hours')::int AS today
+     FROM supahound.project_invites WHERE tenant_id = $1`,
+    [tx.tenantId, input.project, email, input.now, RESEND_COOLDOWN_SECONDS],
+  );
+  if (sent!.recent) return "cooldown";
+  if (sent!.is_open ? sent!.sends >= MAX_SENDS_PER_INVITE : sent!.open >= MAX_OPEN_INVITES || sent!.today >= MAX_INVITES_PER_DAY) return "limit";
   const rows = await tx.query<{ inserted: boolean }>(
-    `INSERT INTO supahound.project_invites (tenant_id, project_id, email, role, token_hash, invited_by, sent_at, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    `INSERT INTO supahound.project_invites (tenant_id, project_id, email, role, token_hash, invited_by, created_at, sent_at, expires_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8)
      ON CONFLICT (tenant_id, project_id, email) WHERE accepted_at IS NULL AND canceled_at IS NULL
      DO UPDATE SET role = EXCLUDED.role, token_hash = EXCLUDED.token_hash, invited_by = EXCLUDED.invited_by,
-                   sent_at = EXCLUDED.sent_at, expires_at = EXCLUDED.expires_at
+                   sent_at = EXCLUDED.sent_at, expires_at = EXCLUDED.expires_at,
+                   send_count = supahound.project_invites.send_count + 1
      RETURNING (xmax = 0) AS inserted`,
     [tx.tenantId, input.project, email, input.role, input.tokenHash, input.invitedBy, input.now, expiry(input.now)],
   );
@@ -158,13 +178,13 @@ export async function getOpenInvite(tx: TenantTx, project: ProjectId, inviteId: 
 }
 
 // Sends an open invite again with a new token and a new 7-day expiry. "cooldown" when the last
-// send was under a minute ago; null when there is no such open invite.
+// send was under a minute ago, "limit" after MAX_SENDS_PER_INVITE sends; null when there is no such open invite.
 export async function renewInvite(
   tx: TenantTx,
   input: { project: ProjectId; inviteId: string; tokenHash: string; now: Date },
-): Promise<OpenInvite | "cooldown" | null> {
-  const [r] = await tx.query<OpenInvite & { recent: boolean }>(
-    `SELECT id, email, role, sent_at > $4::timestamptz - make_interval(secs => $5) AS recent
+): Promise<OpenInvite | "cooldown" | "limit" | null> {
+  const [r] = await tx.query<OpenInvite & { recent: boolean; send_count: number }>(
+    `SELECT id, email, role, send_count, sent_at > $4::timestamptz - make_interval(secs => $5) AS recent
      FROM supahound.project_invites
      WHERE tenant_id = $1 AND project_id = $2 AND id = $3 AND accepted_at IS NULL AND canceled_at IS NULL
      FOR UPDATE`,
@@ -172,8 +192,9 @@ export async function renewInvite(
   );
   if (!r) return null;
   if (r.recent) return "cooldown";
+  if (r.send_count >= MAX_SENDS_PER_INVITE) return "limit";
   await tx.query(
-    `UPDATE supahound.project_invites SET token_hash = $4, sent_at = $5, expires_at = $6
+    `UPDATE supahound.project_invites SET token_hash = $4, sent_at = $5, expires_at = $6, send_count = send_count + 1
      WHERE tenant_id = $1 AND project_id = $2 AND id = $3`,
     [tx.tenantId, input.project, input.inviteId, input.tokenHash, input.now, expiry(input.now)],
   );
@@ -189,17 +210,31 @@ export async function cancelInvite(tx: TenantTx, project: ProjectId, inviteId: s
   return rows.length === 1;
 }
 
-// Changes a person's project role. Only project_members rows: a workspace owner's or admin's
+// The open invites this person sent that their role no longer allows: all of them below Admin, and
+// the Owner invites below Owner.
+async function cancelInvitesBy(tx: TenantTx, project: ProjectId, user: string, role: ProjectRole | null): Promise<void> {
+  if (role === "owner") return;
+  await tx.query(
+    `UPDATE supahound.project_invites SET canceled_at = now()
+     WHERE tenant_id = $1 AND project_id = $2 AND invited_by = $3 AND accepted_at IS NULL AND canceled_at IS NULL
+       AND ($4 OR role = 'owner')`,
+    [tx.tenantId, project, user, role !== "admin"],
+  );
+}
+
+// Changes a person's project role, and cancels the open invites the new role could not send. Only project_members rows: a workspace owner's or admin's
 // role follows from the workspace.
 export async function setPersonRole(tx: TenantTx, project: ProjectId, user: string, role: ProjectRole): Promise<boolean> {
   const rows = await tx.query(
     `UPDATE supahound.project_members SET role = $4 WHERE tenant_id = $1 AND project_id = $2 AND user_id = $3 RETURNING user_id`,
     [tx.tenantId, project, user, role],
   );
-  return rows.length === 1;
+  if (rows.length !== 1) return false;
+  await cancelInvitesBy(tx, project, user, role);
+  return true;
 }
 
-// Removes a person from the project. A workspace member left with no project role also leaves
+// Removes a person from the project and cancels the open invites they sent for it. A workspace member left with no project role also leaves
 // the workspace, so they no longer see its name or get its email. Owners and admins stay.
 export async function removePerson(tx: TenantTx, project: ProjectId, user: string): Promise<boolean> {
   const rows = await tx.query(
@@ -207,6 +242,7 @@ export async function removePerson(tx: TenantTx, project: ProjectId, user: strin
     [tx.tenantId, project, user],
   );
   if (rows.length !== 1) return false;
+  await cancelInvitesBy(tx, project, user, null);
   await tx.query(
     `DELETE FROM supahound.memberships m
      WHERE m.tenant_id = $1 AND m.user_id = $2 AND m.role = 'member'
@@ -217,7 +253,7 @@ export async function removePerson(tx: TenantTx, project: ProjectId, user: strin
 }
 
 // --- The invitee's side: before they are a member --------------------------------------------------
-// These run in a tenant transaction WITHOUT app.user_id, because the invitee has no role yet.
+// These run as the "invite" actor (withInvite, decision 051), because the invitee has no role yet.
 // The token hash is the only key: nothing is read or written without a matching, open invite,
 // and acceptance also requires the invitee's verified email to match the invited address.
 
@@ -241,7 +277,7 @@ function stateOf(r: { accepted_at: Date | null; canceled_at: Date | null; expire
 export async function previewInvite(pool: Pool, token: string, now: Date): Promise<InvitePreview | null> {
   const tenant = tenantFromInviteToken(token);
   if (!tenant) return null;
-  return withTenant(pool, tenant, async (tx) => {
+  return withInvite(pool, tenant, { tokenHash: inviteTokenHash(token), user: null }, async (tx) => {
     const [r] = await tx.query<{
       project_id: ProjectId; name: string; email: string; role: ProjectRole;
       accepted_at: Date | null; canceled_at: Date | null; expires_at: Date;
@@ -253,7 +289,8 @@ export async function previewInvite(pool: Pool, token: string, now: Date): Promi
       [tenant, inviteTokenHash(token)],
     );
     if (!r) return null;
-    return { projectId: r.project_id, projectName: r.name, email: r.email, role: r.role, state: stateOf(r, now), expiresAt: r.expires_at };
+    const state = stateOf(r, now) === "open" && (await getClosure(tx)) ? "canceled" : stateOf(r, now);
+    return { projectId: r.project_id, projectName: r.name, email: r.email, role: r.role, state, expiresAt: r.expires_at };
   });
 }
 
@@ -261,8 +298,24 @@ export type AcceptResult =
   | { status: "accepted"; tenant: TenantId; project: ProjectId; role: ProjectRole }
   | { status: "invalid" | "expired" | "used" | "canceled" | "wrong_email" };
 
-// Accepts an invite, once. In one transaction: lock the invite, check it is open and unexpired
-// and that the verified email matches, add the workspace membership (as "member") if missing,
+// Whether the person who sent the invite could still send it: the rule of project_role() and
+// assignableRoles, for someone who is not the one acting.
+async function inviterMayGrant(tx: TenantTx, project: ProjectId, inviter: string, role: ProjectRole): Promise<boolean> {
+  const [r] = await tx.query<{ workspace_role: Role; project_role: ProjectRole | null }>(
+    `SELECT m.role AS workspace_role, pm.role AS project_role
+     FROM supahound.memberships m
+     LEFT JOIN supahound.project_members pm ON pm.tenant_id = m.tenant_id AND pm.project_id = $2 AND pm.user_id = m.user_id
+     WHERE m.tenant_id = $1 AND m.user_id = $3`,
+    [tx.tenantId, project, inviter],
+  );
+  if (!r) return false;
+  if (r.workspace_role === "owner" || r.project_role === "owner") return true;
+  return role !== "owner" && (r.workspace_role === "admin" || r.project_role === "admin");
+}
+
+// Accepts an invite, once. In one transaction: lock the invite, check it is open and unexpired, that
+// the workspace is not closing, that the verified email matches and that the inviter could still
+// send it, add the workspace membership (as "member") if missing,
 // add the project role (never lowering a higher one), and mark the invite used.
 export async function acceptInvite(
   pool: Pool,
@@ -273,12 +326,12 @@ export async function acceptInvite(
     logSecurityEvent("invite_token_invalid");
     return { status: "invalid" };
   }
-  return withTenant(pool, tenant, async (tx) => {
+  return withInvite(pool, tenant, { tokenHash: inviteTokenHash(input.token), user: input.user }, async (tx) => {
     const [r] = await tx.query<{
-      id: string; project_id: ProjectId; email: string; role: ProjectRole;
+      id: string; invited_by: string; project_id: ProjectId; email: string; role: ProjectRole;
       accepted_at: Date | null; canceled_at: Date | null; expires_at: Date;
     }>(
-      `SELECT id, project_id, email, role, accepted_at, canceled_at, expires_at FROM supahound.project_invites
+      `SELECT id, project_id, email, role, invited_by, accepted_at, canceled_at, expires_at FROM supahound.project_invites
        WHERE tenant_id = $1 AND token_hash = $2 FOR UPDATE`,
       [tenant, inviteTokenHash(input.token)],
     );
@@ -297,10 +350,11 @@ export async function acceptInvite(
     if (state === "accepted") return refuse("used");
     if (state !== "open") return refuse(state);
     if (input.email === null || normalizeEmail(input.email) !== r.email) return refuse("wrong_email");
+    if ((await getClosure(tx)) || !(await inviterMayGrant(tx, r.project_id, r.invited_by, r.role))) return refuse("canceled");
 
     await tx.query(
       `INSERT INTO supahound.memberships (tenant_id, user_id, role, email) VALUES ($1, $2, 'member', $3)
-       ON CONFLICT (tenant_id, user_id) DO UPDATE SET email = COALESCE(supahound.memberships.email, EXCLUDED.email)`,
+       ON CONFLICT (tenant_id, user_id) DO NOTHING`,
       [tenant, input.user, isStorableEmail(input.email) ? input.email : null],
     );
     await tx.query(

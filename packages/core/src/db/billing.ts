@@ -5,9 +5,9 @@ import {
 } from "../billing/policy.js";
 import { historyWindowFor, type HistoryWindow } from "../billing/history.js";
 import { planReconcile, workspaceStanding, type ProjectSub, type WatchedProject } from "../billing/projects.js";
-import type { ProjectId, TenantId, UserId } from "../tenancy/scope.js";
+import { verifiedUserId, type ProjectId, type TenantId, type UserId } from "../tenancy/scope.js";
 import { getClosure, isClosedNow, WorkspaceClosedError } from "./closure.js";
-import type { TenantTx } from "./tenant.js";
+import { withTenant, type TenantTx } from "./tenant.js";
 import { withTenantForUser, type Role } from "./user.js";
 
 // Billing rows (decision 028). Every function runs inside a tenant transaction. Never call Stripe
@@ -252,6 +252,22 @@ export async function trialAvailable(tx: TenantTx, user: UserId): Promise<boolea
   return !r?.had;
 }
 
+// The same rule for the workspace's owners, whoever is acting: a webhook has no signed-in user, and an
+// admin's own history is not the owners'. Each owner's other workspaces are read as that owner
+// (app.user_id), one at a time, through the same owner_trial_history policy. The IDs come from this
+// workspace's owner rows, never from a request, and only a yes or no leaves this function.
+export async function trialAvailableToOwners(pool: Pool, tenant: TenantId): Promise<boolean> {
+  const owners = await withTenant(pool, tenant, (tx) =>
+    tx.query<{ user_id: string }>("SELECT user_id FROM supahound.memberships WHERE tenant_id = $1 AND role = 'owner'", [tenant]));
+  for (const o of owners) {
+    if (!(await withTenantForUser(pool, verifiedUserId(o.user_id), tenant, (tx) => trialAvailable(tx, verifiedUserId(o.user_id))))) return false;
+  }
+  return withTenant(pool, tenant, async (tx) => {
+    const billing = await getBilling(tx);
+    return billing.cardVerifiedAt === null && billing.trialEnd === null;
+  });
+}
+
 // One UTC day of edge-log requests for one project. Counting the same day again replaces it.
 export async function saveDailyUsage(tx: TenantTx, project: ProjectId, day: string, requests: number): Promise<void> {
   await tx.query(
@@ -262,23 +278,27 @@ export async function saveDailyUsage(tx: TenantTx, project: ProjectId, day: stri
 }
 
 // Sums each project's last 30 counted days (up to and including `today`) and sets its tier.
+// A day whose count failed has no row. So a project moves up on what was counted, but moves down only
+// when the counted days, scaled to a full window, are below the line too; with no counted day it stays.
 export async function refreshProjectTiers(tx: TenantTx, today: string): Promise<ProjectTier[]> {
-  const rows = await tx.query<{ id: ProjectId; total: string }>(
-    `SELECT p.id, COALESCE(sum(u.requests), 0)::bigint AS total
+  const rows = await tx.query<{ id: ProjectId; total: string; days: number; tier: string }>(
+    `SELECT p.id, COALESCE(sum(u.requests), 0)::bigint AS total, count(u.day)::int AS days, p.billing_tier AS tier
      FROM supahound.projects p
      LEFT JOIN supahound.project_usage u
        ON u.tenant_id = p.tenant_id AND u.project_id = p.id
       AND u.day > $2::date - $3::int AND u.day <= $2::date
      WHERE p.tenant_id = $1
-     GROUP BY p.id`,
+     GROUP BY p.id, p.billing_tier`,
     [tx.tenantId, today, USAGE_WINDOW_DAYS],
   );
   for (const r of rows) {
     const total = Number(r.total);
+    const counted = tierFor(total);
+    const keep = r.tier === "pro" && counted === "starter" && (r.days === 0 || tierFor((total / r.days) * USAGE_WINDOW_DAYS) === "pro");
     await tx.query(
       `UPDATE supahound.projects SET requests_30d = $3, billing_tier = $4, usage_counted_at = now()
        WHERE tenant_id = $1 AND id = $2`,
-      [tx.tenantId, r.id, total, tierFor(total)],
+      [tx.tenantId, r.id, total, keep ? "pro" : counted],
     );
   }
   return projectTiers(tx);

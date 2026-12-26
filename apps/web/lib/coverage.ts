@@ -7,7 +7,7 @@ export function crossTenantNote(coverage: ProjectSummary["crossTenant"]): { tone
     case "unable_to_assess":
       return {
         tone: "warn",
-        text: "Cross-tenant reads: unable to assess. Supahound could not read this project's RLS policies; it retries every hour.",
+        text: "Cross-tenant reads: unable to assess. Supahound could not read this project's RLS policies, or not all of its latest requests; it keeps trying.",
       };
     case "no_owned_tables":
       return {
