@@ -40,7 +40,8 @@ export function registrableApex(input: string): string | null {
   // tldts reads a full URL or a bare hostname. Give it a scheme when none is present so an input
   // like "example.com/path" is read as a host, not a path.
   const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  const result = parse(withScheme);
+  // Private suffixes count (`github.io`, `web.app`): each customer of a shared host is its own apex.
+  const result = parse(withScheme, { allowPrivateDomains: true });
   if (result.isIp) return null;
   return result.domain ? result.domain.toLowerCase() : null;
 }
@@ -48,7 +49,10 @@ export function registrableApex(input: string): string | null {
 // True when the apex belongs to a class we refuse regardless of a (possibly spoofed) TXT record.
 export function isDeniedApex(apex: string): boolean {
   const normalized = apex.toLowerCase();
-  if (PLATFORM_DENYLIST.has(normalized)) return true;
+  // A name under a denied platform is denied too.
+  for (let name = normalized; name.includes("."); name = name.slice(name.indexOf(".") + 1)) {
+    if (PLATFORM_DENYLIST.has(name)) return true;
+  }
   const suffix = parse(`https://${normalized}`).publicSuffix;
   if (!suffix) return true; // No known public suffix: not a real registrable domain.
   return suffix.split(".").some((label) => PUBLIC_SECTOR_LABELS.has(label));

@@ -44,7 +44,10 @@ actions (connect Supabase, add projects, billing) still use the workspace role.
   set role, remove). Each checks the matrix inside its transaction. Emails go out after commit.
 - **Invite page:** `app/invite/page.tsx` (GET: preview only; never writes) and `actions.ts`
   (POST: `acceptInvite`). A signed-out visitor goes to `/login?next=...`; the login action stores
-  `next` in the httpOnly cookie `supahound_next` (1 hour) and `/auth/confirm` reads and clears it.
+  `next` in the httpOnly cookie `supahound_next` (1 hour) and `/auth/confirm` reads and clears it
+  when the person presses Continue.
+- **Limits (decision 051):** `MAX_OPEN_INVITES`, `MAX_INVITES_PER_DAY`, `MAX_SENDS_PER_INVITE` in
+  `db/people.ts`. An invite ends when its sender loses the right to send it.
 - **Email:** `lib/email/invite.ts` renders it (escaped, capped, one link); the Worker's `EMAIL`
   binding sends it.
 - **Alerts:** `repo.alertRecipients(tx, project)` returns workspace owners and admins and the

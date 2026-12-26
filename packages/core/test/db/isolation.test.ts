@@ -77,6 +77,48 @@ describe.skipIf(pgInfo === null)("tenant isolation in Postgres", () => {
     for (const r of res.rows.filter((x) => !OWN_RULES.includes(x.relname))) expect([r.relname, r.covered]).toEqual([r.relname, true]);
   });
 
+  it("puts the actor_scope policies on every table, including ones added later (decision 051)", async () => {
+    const res = await db.admin.query(`
+      SELECT c.relname, (SELECT count(*) FROM pg_policy p WHERE p.polrelid = c.oid AND NOT p.polpermissive
+                         AND p.polname IN ('actor_scope_select', 'actor_scope_insert', 'actor_scope_update', 'actor_scope_delete'))::int AS n
+      FROM pg_class c WHERE c.relnamespace = 'supahound'::regnamespace AND c.relkind = 'r'`);
+    for (const r of res.rows) expect([r.relname, r.n]).toEqual([r.relname, 4]);
+  });
+
+  it("shows and changes nothing for a transaction that names no actor", async () => {
+    const client = await db.app.connect();
+    try {
+      for (const actor of ["", "admin", "SYSTEM", "user"]) {
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id', $1, true), set_config('app.actor', $2, true)", [seeded.a.tenant, actor]);
+        for (const table of TABLES) {
+          expect((await client.query(`SELECT count(*)::int AS n FROM supahound.${table}`)).rows[0].n, `${actor} ${table}`).toBe(0);
+        }
+        expect((await client.query("UPDATE supahound.projects SET name = 'x'")).rowCount).toBe(0);
+        await expect(client.query("INSERT INTO supahound.audit_log (tenant_id, action, detail) VALUES ($1, 'logs_query', '{}')", [seeded.a.tenant])).rejects.toThrow(/row-level security/);
+        await client.query("ROLLBACK");
+      }
+    } finally {
+      client.release();
+    }
+  });
+
+  it("grants nothing to PUBLIC or Supabase's API roles, and has no SECURITY DEFINER function", async () => {
+    const acl = await db.admin.query(`
+      SELECT x.name, COALESCE(r.rolname, 'PUBLIC') AS grantee FROM (
+        SELECT c.relname::text AS name, a.grantee FROM pg_class c, aclexplode(c.relacl) a WHERE c.relnamespace = 'supahound'::regnamespace
+        UNION ALL
+        SELECT p.proname::text, a.grantee FROM pg_proc p, aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a
+          WHERE p.pronamespace = 'supahound'::regnamespace
+        UNION ALL
+        SELECT n.nspname::text, a.grantee FROM pg_namespace n, aclexplode(n.nspacl) a WHERE n.nspname = 'supahound'
+      ) x LEFT JOIN pg_roles r ON r.oid = x.grantee
+      WHERE x.grantee = 0 OR r.rolname IN ('anon', 'authenticated', 'service_role')`);
+    expect(acl.rows).toEqual([]);
+    const definer = await db.admin.query("SELECT proname FROM pg_proc WHERE pronamespace = 'supahound'::regnamespace AND prosecdef");
+    expect(definer.rows).toEqual([]);
+  });
+
   it("shows each tenant only its own rows in every table", async () => {
     for (const me of ["a", "b"] as const) {
       const other = seeded[me === "a" ? "b" : "a"];

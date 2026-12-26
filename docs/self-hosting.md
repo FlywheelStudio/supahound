@@ -83,11 +83,22 @@ Hyperdrive, Email Service and database size.
    ```
 
    The Postgres tests apply the same files in the same order on every CI run.
+
+   Updating a running install across decision 051: apply `20261224000000` and `20261224010000`, deploy
+   both Workers, then apply `20261224020000_actor_scope`. Before the new code runs, that last one
+   would hide every row from it.
 3. Settings → API → Exposed schemas: make sure `supahound` is **not** listed. Only the Workers
    reach this schema.
 4. Settings → JWT keys: use asymmetric signing keys. Then `getClaims()` verifies sessions locally.
 5. Auth → URL configuration: set the site URL to `APP_URL`. Add `<APP_URL>/auth/confirm` to the
    redirect URLs.
+6. Auth → Sign in / Providers. The app treats the email in a session as an address its owner
+   confirmed (invites, alert emails, the staff billing exemption), so these are required:
+   - **Email**: on, with **Confirm email** and **Secure email change** on. The app
+     offers magic links only. Supabase has no separate switch for passwords, so these two settings
+     are what keep an unconfirmed address from getting a session.
+   - **Anonymous sign-ins**: off. The app also refuses an anonymous session.
+   - Every other provider: off. Manual linking: off.
 
 ### 2. Master keys
 
@@ -105,19 +116,19 @@ old keys, so existing tokens still open, and adds a new version that seals new t
 ### 3. Database login users
 
 ```bash
-psql "$SUPAHOUND_DB_URL" \
-  -v app_password="$(openssl rand -hex 32)" \
-  -v scheduler_password="$(openssl rand -hex 32)" \
-  -f supabase/setup/login-users.sql
+export SUPAHOUND_APP_PASSWORD="$(openssl rand -hex 32)" SUPAHOUND_SCHEDULER_PASSWORD="$(openssl rand -hex 32)"
+psql "$SUPAHOUND_DB_URL" -f supabase/setup/login-users.sql
 ```
 
-Pass your own saved passwords instead of `openssl` if you need them again in step 4. The file
-creates `supahound_app_login` and `supahound_scheduler_login`. They inherit the `supahound_app` and
+Step 4 needs both values. psql (15 or newer) reads them from the environment, so they stay out of
+the process list. Do not run it while the database logs every statement (`log_statement = 'all'`).
+The file refuses a login that already exists with more attributes or other roles.
+It creates `supahound_app_login` and `supahound_scheduler_login`. They inherit the `supahound_app` and
 `supahound_scheduler` roles and nothing more: no superuser, no BYPASSRLS. Running it again changes
 the passwords.
 
 Optional, only if you email a subprocessor notice to your workspace owners (decision 037):
-`psql "$SUPAHOUND_DB_URL" -v notifier_password="$(openssl rand -hex 32)" -f supabase/setup/notifier-user.sql`
+set `SUPAHOUND_NOTIFIER_PASSWORD`, then `psql "$SUPAHOUND_DB_URL" -f supabase/setup/notifier-user.sql`
 creates `supahound_notifier_login`, which reads owners' addresses and nothing else. Set the notice
 variables in `.env.example`, then run `pnpm subprocessor-notice --name … --purpose … --location …
 --effective YYYY-MM-DD --contact …`. Without `--send` it only counts.
