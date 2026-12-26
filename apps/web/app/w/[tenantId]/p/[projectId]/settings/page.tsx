@@ -6,6 +6,7 @@ import { projectPath, utc, workspacePath } from "../../../../../../lib/nav";
 import { canRemoveProject } from "../../../../../../lib/people";
 import { loadProjectPage } from "../../../../../../lib/projectPage";
 import { canLinkDomains, domainNoticeFrom } from "../../../../../../lib/scanDomains";
+import { projectStatus, statusView } from "../../../../../../lib/status";
 import { linkDomainAction, unlinkDomainAction } from "./actions";
 
 // Project settings → General (issue #98): what Supahound watches, the verified domains whose
@@ -35,6 +36,7 @@ export default async function ProjectGeneral({
   const { linked, linkable } = d.extra;
   const canEdit = canRemoveProject(d.projectRole, d.role);
   const canLink = canLinkDomains(d.projectRole);
+  const status = projectStatus(p, new Date(), mode() !== "off");
   const notice = domainNoticeFrom(await searchParams);
   return (
     <Shell tenant={tenant} role={d.role} projects={d.projects} tiers={d.tiers} billingOn={mode() !== "off"} active={{ kind: "project", project: p, page: "general" }}>
@@ -42,8 +44,8 @@ export default async function ProjectGeneral({
       <dl className="mb-10 divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">
         <Row label="Name">{p.name}</Row>
         <Row label="Supabase project ref"><span className="font-mono">{p.supabaseRef}</span></Row>
-        <Row label="Polling">{p.paused ? "Paused" : "On"}</Row>
-        <Row label="Last poll">{p.lastPolledAt ? utc(p.lastPolledAt) : "Not yet"}</Row>
+        <Row label="Monitoring">{statusView(status).label}</Row>
+        <Row label="Logs checked through">{status.checkedThrough ? utc(status.checkedThrough) : "Not yet"}</Row>
       </dl>
       <p className="mb-10 text-sm text-slate-600">
         The name comes from Supabase. Supahound reads this project&apos;s edge logs and RLS policies with read-only access.

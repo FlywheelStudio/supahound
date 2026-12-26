@@ -9,6 +9,7 @@
 | [TESTING.md](TESTING.md) | Test tiers, commands, E2E stack, UAT catalogue, mutation checks |
 | [self-hosting.md](self-hosting.md) | Run Supahound on your own Supabase and Cloudflare accounts: every key, step and limit (alpha) |
 | [WORKFLOW.md](WORKFLOW.md) | Issue → branch → PR → develop → main; labels, automation, rules |
+| [features/service-status.md](features/service-status.md) | Monitoring status (#212): six states with a cause, logs checked through, blind detectors, alert email health, tests |
 | [features/expected-networks.md](features/expected-networks.md) | Detector 4 without an ASN (#184, #185): platform names, one incident per network, no repeat email within 7 days, Owners and Admins mark expected networks, network memory by name, tests |
 | [features/scan-domains.md](features/scan-domains.md) | Security scan domains per project (#100): one project per verified domain, attach and detach by Owners and Admins, the Security scan tab, RLS on the scan tables, tests |
 | [features/project-removal-grace.md](features/project-removal-grace.md) | Project removal with a grace period (decision 042): active until the period ends, deleted 7 days later unless kept; Keep project, re-pick, portal cancel by webhook, the data job, tests |

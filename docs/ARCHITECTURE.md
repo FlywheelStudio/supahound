@@ -103,8 +103,9 @@ by path, such as `@supahound/core/db/repo`. No build step sits between them.
    A second query (`pollCountSql`) counts the window's edge-log requests into
    `poll_runs.edge_requests`, and its `/graphql/v1` calls by anon and by authenticated into
    `graphql_anon_calls` and `graphql_authenticated_calls` (#157): three numbers, never a row. Its
-   hash is in the same audit row. A failed count leaves them NULL. The project page shows a **log
-   gap** when the newest 60 counted windows are all zero after earlier traffic (issue #133); the
+   hash is in the same audit row. A failed count leaves them NULL. The project page says
+   **No traffic seen** when the newest 60 counted windows are all zero (issues #133 and #212,
+   [features/service-status.md](features/service-status.md)); the
    Posture page shows GraphQL findings only for a role with calls in the last 7 days (decision 038,
    addendum of #157).
 5. **Detect.** Rows become `EdgeEvent`s (`logs/event.ts`; field paths only in `config/fields.ts`).

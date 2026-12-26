@@ -9,9 +9,11 @@ import { tenantId as parseTenantId } from "@supahound/core/tenancy/scope";
 import Link from "../../../components/NavLink";
 import { notFound } from "next/navigation";
 import { Checklist } from "../../../components/Checklist";
+import { StatusWord } from "../../../components/MonitoringStatus";
 import { Notice, SeverityBadge, Shell } from "../../../components/Shell";
 import { incidentPath, projectPath } from "../../../lib/nav";
 import { crossTenantNote } from "../../../lib/coverage";
+import { projectStatus, statusLine, statusView } from "../../../lib/status";
 import { postureLine } from "../../../lib/posture";
 import { withPool } from "../../../lib/db";
 import { mode, paidTenant, syncBillingAfterChange, toBillingIfUnpaid } from "../../../lib/billing";
@@ -78,7 +80,8 @@ export default async function Workspace({
   });
 
   const query = await searchParams;
-  const trialEnd = trialEndsAt(data.billing, new Date());
+  const now = new Date();
+  const trialEnd = trialEndsAt(data.billing, now);
   const welcome = trialEnd
     ? NOTICES.welcome
     : { tone: "ok" as const, text: "Card confirmed and the hold released. No free trial is left, so each project you add is billed from the day you add it. Next, connect Supabase." };
@@ -176,6 +179,7 @@ export default async function Workspace({
           <ul className="divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">
             {data.projects.map((p) => {
               const note = crossTenantNote(p.crossTenant);
+              const status = projectStatus(p, now, mode() !== "off");
               const posture = postureLine(data.posture.get(p.id));
               return (
                 <li key={p.id} className="px-4 py-3">
@@ -188,10 +192,10 @@ export default async function Workspace({
                         const usage = t.requests30d === null ? "usage counted daily" : `${t.requests30d.toLocaleString("en-US")} requests in 30 days`;
                         return `${t.tier === "pro" ? "Pro" : "Starter"} ${PRICE_LABEL[t.tier]}/mo · ${usage} · `;
                       })()}
-                      {p.paused ? "Supabase disconnected" : p.lastRunStatus === "unable_to_assess" ? "unable to assess" : p.logGap ? "log gap" : p.lastRunStatus ?? "waiting for first poll"}
-                      {" · "}{p.openIncidents} open
+                      {p.openIncidents} open
                     </span>
                   </div>
+                  <p className="mt-1"><StatusWord tone={statusView(status).tone}>{statusLine(status)}</StatusWord></p>
                   <p className={`mt-1 text-sm ${posture.tone === "warn" ? "text-amber-800" : "text-slate-600"}`}>{posture.text}</p>
                   {note && (
                     <p className={`mt-1 text-sm ${note.tone === "warn" ? "text-amber-800" : "text-slate-600"}`}>{note.text}</p>
