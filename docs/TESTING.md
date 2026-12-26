@@ -206,7 +206,7 @@ Scenario IDs are stable. Add new ones at the end. Use the "UAT scenario" issue t
 | UAT-W38 | An owner attaches a verified domain (an unverified one is not offered) and sees the newest finished scan's findings, most severe first, with the fix and allowlisted evidence; a planted secret never reaches the page; the domain belongs to one project; detaching hides the findings (`scanDomains.uat.spec.ts`) |
 | UAT-W39 | A viewer sees the findings and the attached domain but no Attach or Detach, never sees an unattached domain, and replayed owner forms are refused |
 | UAT-W40 | Another workspace's project is a 404 on the Security scan tab and its settings; my own project shows nothing of its domain |
-| UAT-W45 | A project added during the trial gets its own subscription that ends the trial with the workspace; its plan page shows "Free trial" and the first charge; workspace billing lists it with the total (`projectBilling.uat.spec.ts`, decision 041) |
+| UAT-W45 | The first watched project starts the 7-day trial and gets its own subscription that ends with it; its plan page shows "Free trial" and the first charge; workspace billing lists it with the total (`projectBilling.uat.spec.ts`, decision 041) |
 | UAT-W46 | A project added after the trial is billed from that day (no `trial_end`, active, an invoice), and its plan page shows the next charge and the invoice |
 | UAT-W47 | Removing a project (the warning says so, with the dates) cancels its subscription at the period end; the project and its row stay until deletion; workspace billing shows when it ends and lists the removal; picking the project again keeps it and resumes the same subscription with no second charge |
 | UAT-W48 | A project Viewer sees the plan and status but no portal button and no invoices; a replayed owner portal form is refused and opens no portal session |
@@ -217,6 +217,10 @@ Scenario IDs are stable. Add new ones at the end. Use the "UAT scenario" issue t
 | UAT-W53 | The owner reads a member's sign-in and an invite on Settings → Security log; the member gets no log and no link; the rows hold no address (`securityLog.uat.spec.ts`, decision 044) |
 | UAT-W54 | An Enterprise workspace sees a 200-day-old incident (list and detail) and security event, not a 370-day-old one; the plan page says "1-year history"; clearing the flag hides them on the next request without deleting them (`incidents.uat.spec.ts`, decision 048) |
 | UAT-W55 | An owner marks a service-role incident's network as expected from the incident page and lands on Notifications with the mark listed and audited; the incident stops offering it; a viewer sees the network but no button, and a replayed owner form is refused; Remove clears the mark (`expectedNetworks.uat.spec.ts`, decision 050) |
+| UAT-W70 | No workspace without all three sign-up answers, also from a changed form; the answers are saved with the workspace |
+| UAT-W71 | "Check your email" shows the address (not in the URL), sends again, and takes another address; the sign-up wording stays |
+| UAT-W72 | A signed-out user who opens a workspace page returns to it after sign-in |
+| UAT-W73 | An owner starts connecting a second Supabase organization from the project picker |
 
 ### Billing (automated, `apps/web/e2e/specs/billing.uat.spec.ts` and `projectBilling.uat.spec.ts`, decisions 028 and 041)
 
@@ -226,12 +230,12 @@ Stripe is the fake in `apps/web/e2e/support/fakeStripe.ts`, reached through the 
 | --- | --- |
 | UAT-B1 | A new workspace opens nothing but billing: overview, projects and the OAuth callback all go to billing |
 | UAT-B2 | The terms must be ticked (checked on the server); our page and Checkout both state the hold, trial and prices |
-| UAT-B3 | A good card starts the workspace's 7-day trial with no subscription (decision 041), becomes the customer's default card, the $1 hold is released, the workspace opens |
+| UAT-B3 | A good card grants the 7-day trial, which waits for the first project (decision 055), with no subscription, becomes the customer's default card, the $1 hold is released, the workspace opens |
 | UAT-B4 | A card whose bank skips the CVC check passes |
 | UAT-B5 | A prepaid card is refused; no trial; no hold left; the workspace stays closed |
 | UAT-B6 | A failed CVC is refused, the same way |
 | UAT-B7 | Giving up after a decline adds no card |
-| UAT-B8 | The webhook alone validates the card and starts the trial; a replayed event changes nothing; one customer |
+| UAT-B8 | The webhook alone validates the card and grants the trial; a replayed event changes nothing; one customer |
 | UAT-B9 | A webhook without Stripe's signature gets 400 |
 | UAT-B10 | A watched project's canceled subscription closes the workspace again; the next card gets no second trial |
 | UAT-B11 | A member cannot add the card and is told to ask an owner |

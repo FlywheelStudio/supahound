@@ -18,7 +18,7 @@ export function Connections({
   confirming: string | undefined;
   back: Back;
   paying: boolean;
-  // Reconnect needs the paid gate (startConnect), so the closed page does not offer it.
+  // Connect and Reconnect need the paid gate (startConnect), so the closed page offers neither.
   canReconnect: boolean;
 }) {
   const target = canDisconnect ? connections.find((c) => c.id === confirming && !c.disconnectedAt) : undefined;
@@ -85,10 +85,15 @@ export function Connections({
           })}
         </ul>
       )}
-      {canDisconnect && canReconnect && anyDisconnected && (
+      {canDisconnect && canReconnect && (
         <form action={startConnect} className="mt-3">
           <input type="hidden" name="tenantId" value={tenant} />
-          <button className="rounded-md bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">Reconnect Supabase</button>
+          <button className="rounded-md bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
+            {anyDisconnected ? "Reconnect Supabase" : connections.length > 0 ? "Connect another organization" : "Connect Supabase"}
+          </button>
+          <p className="mt-2 text-sm text-slate-600">
+            An Owner or Administrator of the Supabase organization must approve it. {anyDisconnected && "You can also choose an organization that is not connected yet."}
+          </p>
         </form>
       )}
       {!canDisconnect && connections.length > 0 && (

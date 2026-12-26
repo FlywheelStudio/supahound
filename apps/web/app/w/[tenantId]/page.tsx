@@ -1,5 +1,5 @@
 import { needsEnterprise, PRICE_LABEL, seatsFor } from "@supahound/core/billing/policy";
-import { trialEndsAt } from "@supahound/core/billing/projects";
+import { trialEndsAt, trialWaitsUntil } from "@supahound/core/billing/projects";
 import { billedTiers, getBilling, projectBillingDrift, projectTiers } from "@supahound/core/db/billing";
 import { getClosure } from "@supahound/core/db/closure";
 import { postureSummaries } from "@supahound/core/db/posture";
@@ -21,11 +21,10 @@ import { requireUser } from "../../../lib/supabase";
 import { startConnect } from "./actions";
 
 const NOTICES: Record<string, { tone: "ok" | "error"; text: string }> = {
-  welcome: { tone: "ok", text: "Card confirmed and the hold released. Your 7-day trial has started. Next, connect Supabase." },
-  connected: { tone: "ok", text: "Supabase connected. Next, choose the projects to watch." },
+  welcome: { tone: "ok", text: "Card confirmed and the hold released. Your 7-day trial starts when you choose your first project. Next, connect Supabase." },
   reconnected: { tone: "ok", text: "Supabase reconnected. Its projects and their history are back, and polling has started again." },
   connect: { tone: "error", text: "Connecting Supabase failed or the link expired. Try again." },
-  consent: { tone: "error", text: "Supabase access was not granted." },
+  consent: { tone: "error", text: "Supabase access was not granted, so nothing is connected. An Owner or Administrator of the Supabase organization must approve it. If that is not you, ask one of them, then try again." },
   role: { tone: "error", text: "Only workspace owners and admins can connect Supabase." },
 };
 
@@ -79,10 +78,11 @@ export default async function Workspace({
 
   const query = await searchParams;
   const trialEnd = trialEndsAt(data.billing, new Date());
-  const welcome = trialEnd
+  const trialWaits = trialWaitsUntil(data.billing, new Date());
+  const welcome = trialEnd || trialWaits
     ? NOTICES.welcome
     : { tone: "ok" as const, text: "Card confirmed and the hold released. No free trial is left, so each project you add is billed from the day you add it. Next, connect Supabase." };
-  const notice = query.welcome ? welcome : query.connected ? NOTICES.connected : query.reconnected ? NOTICES.reconnected : messageFor(NOTICES, query.error);
+  const notice = query.welcome ? welcome : query.reconnected ? NOTICES.reconnected : messageFor(NOTICES, query.error);
   const steps = onboardingSteps({ hasWorkspace: true, hasCard: mode() === "off" ? null : true, connections: data.connections, projects: data.projects.length });
   const setupLeft = currentStep(steps);
 
@@ -106,6 +106,11 @@ export default async function Workspace({
         <p className="mb-6 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
           Your free trial ends on {trialEnd.toISOString().slice(0, 10)}.{" "}
           <Link href={`/w/${tenant}/billing`} className="underline">Billing</Link>
+        </p>
+      )}
+      {trialWaits && (
+        <p className="mb-6 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+          Your 7-day free trial starts when you watch your first project, or on {trialWaits.toISOString().slice(0, 10)} if you watch none before then.
         </p>
       )}
       {data.tiers.some((t) => needsEnterprise(t.requests30d)) && (
@@ -133,7 +138,8 @@ export default async function Workspace({
                 Connect Supabase
               </button>
               <p className="mt-2 text-sm text-slate-500">
-                Supahound asks for read access to logs, database metadata and the project list only.
+                Supahound asks for read access to logs, database metadata and the project list only. Supabase lets only an
+                Owner or Administrator of the organization approve this.
               </p>
             </form>
           )}

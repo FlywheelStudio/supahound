@@ -4,7 +4,7 @@ import {
   type Access, type BillingModel, type BillingStatus, type CardRejection, type Seats, type Tier,
 } from "../billing/policy.js";
 import { historyWindowFor, type HistoryWindow } from "../billing/history.js";
-import { planReconcile, workspaceStanding, type ProjectSub, type WatchedProject } from "../billing/projects.js";
+import { planReconcile, startedTrialEnd, workspaceStanding, type ProjectSub, type WatchedProject } from "../billing/projects.js";
 import { verifiedUserId, type ProjectId, type TenantId, type UserId } from "../tenancy/scope.js";
 import { getClosure, isClosedNow, WorkspaceClosedError } from "./closure.js";
 import { withTenant, type TenantTx } from "./tenant.js";
@@ -402,8 +402,8 @@ export async function projectBillingDrift(tx: TenantTx, now: Date): Promise<bool
 }
 
 // A card passed the check in the per-project model: the workspace moves to (or stays on) one
-// subscription per project. The first check sets the card time and, when allowed, the one
-// workspace trial; a later check (a new card after a failed one) keeps both.
+// subscription per project. The first check sets the card time and, when allowed, the latest end of the
+// one workspace trial (decision 055); a later check (a new card after a failed one) keeps both.
 export async function startProjectBilling(tx: TenantTx, verifiedAt: Date, trialEnd: Date | null): Promise<void> {
   await upsert(
     tx,
@@ -412,6 +412,18 @@ export async function startProjectBilling(tx: TenantTx, verifiedAt: Date, trialE
     [verifiedAt, trialEnd],
   );
   await refreshStanding(tx);
+}
+
+// The first watched project starts the trial (decision 055). LEAST keeps the earlier date when two
+// calls meet, so a trial never restarts. Returns the trial end to use now.
+export async function startTrial(tx: TenantTx, trialEnd: Date | null, now: Date): Promise<Date | null> {
+  const end = startedTrialEnd(trialEnd, now);
+  if (!end || end.getTime() === trialEnd!.getTime()) return trialEnd;
+  const [row] = await tx.query<{ trial_end: Date }>(
+    "UPDATE supahound.billing_accounts SET trial_end = LEAST(trial_end, $2), updated_at = now() WHERE tenant_id = $1 RETURNING trial_end",
+    [tx.tenantId, end],
+  );
+  return row?.trial_end ?? end;
 }
 
 // The conversion CLI moved this workspace off its seat subscription (decision 041). The seat

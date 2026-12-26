@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BillingStatus } from "../../src/billing/policy.js";
 import {
-  CONVERSION_MIN_LEAD_MS, createKey, currentSubFor, planConversion, planReconcile, removalActiveUntil, removalDates, REMOVAL_GRACE_DAYS, trialEndForNewProject, trialEndsAt, workspaceStanding,
+  CONVERSION_MIN_LEAD_MS, createKey, currentSubFor, planConversion, planReconcile, removalActiveUntil, removalDates, REMOVAL_GRACE_DAYS, trialEndForNewProject, startedTrialEnd, trialEndsAt, trialWaitsUntil, workspaceStanding,
   type ConversionInput, type LegacySub, type ProjectSub,
 } from "../../src/billing/projects.js";
 
@@ -31,6 +31,12 @@ describe("the trial of a new project (decision 032)", () => {
     expect(trialEndsAt({ model: "project", status: "active", trialEnd: at(-2) }, NOW)).toBeNull();
     expect(trialEndsAt({ model: "workspace", status: "trialing", trialEnd: at(2) }, NOW)).toEqual(at(2));
     expect(trialEndsAt({ model: "workspace", status: "active", trialEnd: at(2) }, NOW)).toBeNull();
+    // Decision 055: more than 7 days left means that the trial still waits for a project.
+    expect(trialEndsAt({ model: "project", status: "none", trialEnd: at(37) }, NOW)).toBeNull();
+    expect(trialWaitsUntil({ model: "project", trialEnd: at(37) }, NOW)).toEqual(at(30));
+    expect(trialWaitsUntil({ model: "project", trialEnd: at(7) }, NOW)).toBeNull();
+    expect(trialWaitsUntil({ model: "workspace", trialEnd: at(37) }, NOW)).toBeNull();
+    expect([startedTrialEnd(at(37), NOW), startedTrialEnd(at(3), NOW), startedTrialEnd(at(-1), NOW), startedTrialEnd(null, NOW)]).toEqual([at(7), at(3), at(-1), null]);
   });
 });
 

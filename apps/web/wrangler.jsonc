@@ -63,7 +63,10 @@
     // Staff heartbeat (issues #133, #159): who is emailed when no poll run has finished for 15
     // minutes. One address or a comma-separated list; empty turns it off. At most one email per
     // 6 hours. Set the same value on the poller, whose cron reports polls that mostly fail.
-    "SUPAHOUND_STAFF_ALERT_EMAIL": ""
+    "SUPAHOUND_STAFF_ALERT_EMAIL": "",
+    // Three questions at sign-up (decision 053): role, kind of business, company size, saved in
+    // supahound.signup_answers. Only "on" asks. Say so in your privacy policy before you turn it on.
+    "SUPAHOUND_SIGNUP_QUESTIONS": "off"
   },
   "secrets": { "required": ["SEND_EMAIL_HOOK_SECRET", "SUPABASE_OAUTH_CLIENT_SECRET", "SUPAHOUND_MASTER_KEYS"] },
   // Each invocation's events go to the log sink Worker, which keeps them in R2 for 90 days

@@ -7,7 +7,8 @@ rollout waits for Erik: see "Rollout" below.
 ## What it does
 
 - The workspace keeps one Stripe customer and the card the $1 hold validated (decision 028). The
-  card check starts the workspace's one 7-day trial and creates no subscription.
+  card check creates no subscription. The workspace's one 7-day trial starts at the first watched
+  project, or 30 days after the card check (decision 055).
 - Each watched project gets its own monthly subscription at its tier: Starter $19.99 (up to 1M
   edge requests in 30 days) or Pro $99 (above; above 10M it stays Pro and we contact the customer).
 - A project added during the trial is free until the trial ends; one added after it is billed
@@ -60,7 +61,7 @@ Migration `supabase/migrations/20261112050000_project_subscriptions.sql` (additi
 | --- | --- |
 | `billing_accounts.billing_model` | `workspace` (default; the seat model) or `project` |
 | `billing_accounts.status` | Per-project model: the standing (worst status of the watched projects' current subscriptions, `none` when none) |
-| `billing_accounts.trial_end` | Per-project model: the workspace trial end, set once |
+| `billing_accounts.trial_end` | Per-project model: the latest moment the workspace trial can end; the first watched project brings it forward to 7 days from then (decision 055) |
 | `project_subscriptions` | `tenant_id`, `project_id` (nullable; `ON DELETE SET NULL (project_id)`), `supabase_ref`, `subscription_id` (unique), `tier`, `status`, `trial_end`, `current_period_end`, `cancel_at_period_end` |
 | `project_subscriptions_one_live` | Unique: one live subscription per project |
 
