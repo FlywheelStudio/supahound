@@ -26,7 +26,8 @@ import type { TenantTx } from "./tenant.js";
 //   4. A poll run started more than `historyDays` ago is deleted, unless it is the project's
 //      latest run or latest successful run (the next poll starts where that one ended, and the
 //      dashboard shows the latest status), or findings still point at it.
-//   5. An OAuth state that has expired is deleted (it holds a PKCE verifier).
+//   5. An OAuth state that has expired is deleted (it holds a PKCE verifier), and so is an expired
+//      "I fixed this" email link (decision 052) and an ended "normal" mark (decision 062).
 // Not touched: audit_log (append-only for the app; its retention is a separate decision),
 // project_usage (one small row per project per day, no personal data), service-key networks
 // (detector settings, not history).
@@ -60,6 +61,10 @@ export async function applyRetention(
     "DELETE FROM supahound.oauth_states WHERE tenant_id = $1 AND expires_at < $2 RETURNING id",
     p,
   );
+  // Alert-email links (decision 052): dead after 7 days, and not customer data.
+  await tx.query("DELETE FROM supahound.incident_fix_links WHERE tenant_id = $1 AND expires_at < $2", p);
+  // Marks that ended (decision 062): they stopped counting at ends_at, so this changes no alert.
+  await tx.query("DELETE FROM supahound.normal_marks WHERE tenant_id = $1 AND ends_at <= $2", p);
   if (!opts.deleteHistory) {
     return { resolved: resolved.length, incidents: 0, findings: 0, pollRuns: 0, oauthStates: oauthStates.length };
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  actorAlias, alertDue, dashboardOnly, cleanText, meetsThreshold, proseHtml, renderIncidentEmail, stripLinks, truncate,
+  actorAlias, alertDue, dashboardOnly, cleanText, fixUrl, meetsThreshold, neverNormal, proseHtml, renderIncidentEmail, stripLinks, truncate,
   type AlertEmailInput,
 } from "../src/alerts/email.js";
 import { ALICE } from "./helpers.js";
@@ -99,11 +99,53 @@ describe("renderIncidentEmail", () => {
     expect(hrefs(email.html)).toEqual([base.dashboardUrl, base.settingsUrl]);
   });
 
+  it("carries the person's own fix link only when they have one (#211)", () => {
+    expect(renderIncidentEmail(base).html).not.toContain("I fixed this");
+    expect(renderIncidentEmail(base).text).not.toContain("I fixed this");
+    const url = fixUrl("https://app.supahound.test", "t.o_k-en");
+    expect(url).toBe("https://app.supahound.test/fixed?token=t.o_k-en");
+    const m = renderIncidentEmail({ ...base, fixUrl: url });
+    expect(hrefs(m.html)).toContain(url);
+    expect(m.text).toContain(`I fixed this: ${url}`);
+    expect(m.html).toContain("You will be asked to confirm");
+  });
+
+  it("says when a fixed incident came back (#211)", () => {
+    const m = renderIncidentEmail({ ...base, cameBack: true });
+    expect(m.subject).toContain("Came back: ");
+    expect(m.text).toContain("This came back after someone marked it fixed.");
+    expect(m.html).toContain("This came back after someone marked it fixed.");
+    expect(renderIncidentEmail(base).text).not.toContain("came back after");
+  });
+
   it("is a complete, table-based HTML document with a plain-text part", () => {
     expect(email.html.startsWith("<!doctype html>")).toBe(true);
     expect(email.html).toContain('role="presentation"');
     expect(email.html).not.toMatch(/<(script|style|link|img|iframe)\b/i);
     expect(email.text).not.toMatch(/<[a-z]/i);
+  });
+});
+
+describe("marked normal (#223)", () => {
+  it("never offers it for a key in a browser or app, or a critical incident", () => {
+    expect(neverNormal({ severity: "high", signals: ["non_hosting_network"] })).toBeNull();
+    expect(neverNormal({ severity: "critical", signals: ["exposed_table_read"] })).toBe("critical");
+    for (const s of ["browser_caller", "mobile_app_caller"]) expect(neverNormal({ severity: "critical", signals: [s] })).toBe("leaked_key");
+  });
+
+  it("carries the page link and the number of marks, in both bodies, only when given", () => {
+    const url = "https://app.supahound.test/w/t/p/p/incidents/i/normal";
+    const list = "https://app.supahound.test/w/t/p/p/settings/normal";
+    const m = renderIncidentEmail({ ...base, normalUrl: url, marks: { count: 3, url: list } });
+    for (const body of [m.text, m.html]) {
+      expect(body).toContain("This is normal for my app");
+      expect(body).toContain(url);
+      expect(body).toContain("3 things are marked normal on this project.");
+      expect(body).toContain(list);
+    }
+    for (const none of [renderIncidentEmail(base), renderIncidentEmail({ ...base, normalUrl: null, marks: { count: 0, url: list } })]) {
+      expect(none.text + none.html).not.toMatch(/normal for my app|marked normal/);
+    }
   });
 });
 

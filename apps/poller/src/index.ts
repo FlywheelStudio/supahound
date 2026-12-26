@@ -1,3 +1,4 @@
+import { sendMarkReminders } from "@supahound/core/alerts/markReminder";
 import { applyUsageTiers } from "@supahound/core/billing/flow";
 import { stripeGateway } from "@supahound/core/billing/stripeGateway";
 import { countDailyUsage } from "@supahound/core/billing/usage";
@@ -226,6 +227,8 @@ export default {
           projects_deleted: outcome.projectsDeleted,
           ...(outcome.retention ?? {}),
         });
+        // After the retention commit: a failed reminder must never undo or repeat it.
+        if (!outcome.purged && deps.alerts) await sendMarkReminders(app, tenant, deps.alerts);
       };
       await handleMessages(batch.messages, (scope) => pollProject(scope, deps), usage, data);
     } finally {

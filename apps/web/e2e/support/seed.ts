@@ -183,3 +183,25 @@ export async function pollWithPosture(tenant: string, project: string, now = new
     await app.end();
   }
 }
+
+// One more poll of an existing project that sees the attack again, with alert emails on. Returns the
+// emails the poller sent (decision 052).
+export async function pollAttackAgain(tenant: string, project: string, now = new Date()): Promise<{ to: string; subject: string; text: string }[]> {
+  const app = new pg.Pool({ connectionString: process.env.E2E_APP_DB_URL, max: 2 });
+  const vault = TokenVault.fromEnv({ SUPAHOUND_MASTER_KEYS: process.env.E2E_MASTER_KEYS });
+  const sent: { to: string; subject: string; text: string }[] = [];
+  try {
+    const seen = now.toISOString();
+    const outcome = await pollProject(projectScope(tenantId(tenant), project), {
+      app, vault, now: () => now,
+      queryLogs: async () => SCRAPE_ROWS.map((r) => ({ ...r, first_seen: seen, last_seen: seen })),
+      queryPolicies: async () => { throw new Error("queryPolicies called: ownership was hand-set"); },
+      explain: async (f) => ({ explanation: templateExplanation(f), source: "template", model: null, zdrConfirmed: null, attempts: [] }),
+      alerts: { from: { email: "alerts@supahound.test", name: "Supahound" }, appUrl: process.env.E2E_APP_URL!, send: async (m) => { sent.push(m); } },
+    });
+    if (outcome.status !== "ok") throw new Error(`Poll failed: ${JSON.stringify(outcome)}`);
+    return sent;
+  } finally {
+    await app.end();
+  }
+}

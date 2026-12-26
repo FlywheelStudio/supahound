@@ -16,6 +16,8 @@ export interface Incident {
   hits: number;
   openedAt: Date;
   lastSeenAt: Date;
+  // Set while someone's "I fixed this" stands (decision 052).
+  fixedAt?: Date | null;
 }
 
 export const INCIDENT_WINDOW_MINUTES = 15;
