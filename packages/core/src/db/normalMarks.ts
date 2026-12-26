@@ -1,4 +1,4 @@
-import { fingerprint, safeIdentifier, type Severity } from "../detectors/finding.js";
+import { fingerprint, safeIdentifier, userActor, type Severity } from "../detectors/finding.js";
 import { neverNormal } from "../alerts/email.js";
 import { safeName } from "../posture/catalog.js";
 import type { ProjectId } from "../tenancy/scope.js";
@@ -48,8 +48,10 @@ const PERSON_RE = /^[0-9a-f]{12}:[a-z_][a-z0-9_]{0,62}$/;
 // True when this Supabase user ID is the person a person_table cause names. The person marking must know
 // who it is: Supahound shows an alias only.
 export function isPerson(cause: Cause, userId: unknown): boolean {
-  return cause.kind === "person_table" && typeof userId === "string" && userId.trim() !== ""
-    && cause.name.startsWith(`${fingerprint(`user:${userId.trim().toLowerCase()}`)}:`);
+  if (cause.kind !== "person_table" || typeof userId !== "string" || userId.trim() === "") return false;
+  // As typed, for other sign-in providers' IDs, or in lower case, as Supabase writes a UUID.
+  const id = userId.trim();
+  return [id, id.toLowerCase()].some((x) => cause.name.startsWith(`${fingerprint(userActor(x))}:`));
 }
 
 // What an incident may offer. A leaked key: nothing. A critical one: only a person's lookups, which are

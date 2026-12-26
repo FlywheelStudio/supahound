@@ -5,7 +5,7 @@ import { sendMarkReminders } from "../../src/alerts/markReminder.js";
 import * as repo from "../../src/db/repo.js";
 import { withTenant } from "../../src/db/tenant.js";
 import { createWorkspace, withTenantForUser } from "../../src/db/user.js";
-import { fingerprint, type Finding, type Severity } from "../../src/detectors/finding.js";
+import { fingerprint, userActor, type Finding, type Severity } from "../../src/detectors/finding.js";
 import { sendPendingAlerts, type OutgoingEmail, type PollDeps } from "../../src/poller/pollProject.js";
 import { projectScope, verifiedUserId, type ProjectScope, type TenantId, type UserId } from "../../src/tenancy/scope.js";
 import { ALICE, BOB } from "../helpers.js";
@@ -120,6 +120,9 @@ describe.skipIf(pgInfo === null)("a person's lookups", () => {
       expect(marks.parseCause("person_table", bad), String(bad)).toBeNull();
     }
     await expect(sys((tx) => tx.query("INSERT INTO supahound.normal_marks (tenant_id, project_id, kind, name) VALUES ($1, $2, 'person_table', $3)", [A, scope.projectId, `${ALICE}:orders`]))).rejects.toThrow(/name_check/);
+    for (const id of ["auth0|Ab12", "jo smith@example.com"]) {
+      expect(marks.isPerson({ kind: "person_table", name: `${fingerprint(userActor(id))}:orders` }, ` ${id} `), id).toBe(true);
+    }
     expect([marks.isPerson(support, ALICE), marks.isPerson(support, BOB), marks.isPerson(support, "")]).toEqual([true, false, false]);
   });
 
